@@ -1,0 +1,3 @@
+lên GitHub tạo token, cấp full quyền
+mở terminal $Env:GITHUB_TOKEN="<token>"
+pip install các module cần thiết

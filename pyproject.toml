@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "amp"
+version = "2.0.0"
+description = "Advanced Malware Protection gateway - NT534 (CAPEv2 + encrypted-archive prompt + optional ML)"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+    "ml: tests that require the optional ML stack (scikit-learn)",
+    "integration: end-to-end pipeline tests with fake collaborators",
+    "e2e: real mitmdump process + real HTTP servers (slow)",
+]
+
+[tool.coverage.run]
+source = ["src/amp"]
+branch = true
+omit = ["*/__init__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true

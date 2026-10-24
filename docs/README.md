@@ -1,0 +1,11 @@
+# Tài liệu
+
+| | |
+|---|---|
+| [00 — Tổng quan](00-tong-quan.md) | Hiện trạng hệ thống, ba điểm yếu, ba cải tiến |
+| [01 — Kiến trúc](01-kien-truc.md) | Sơ đồ, các gói, luồng dữ liệu, quyết định thiết kế |
+| [02 — Cải tiến 1: CAPEv2](02-cai-tien-1-cape.md) | So sánh Cuckoo/CAPE, ánh xạ API, lộ trình chuyển đổi |
+| [03 — Cải tiến 2: archive mã hoá](03-cai-tien-2-ma-hoa-archive.md) | Phát hiện bằng header, luồng hỏi mật khẩu, phòng thủ |
+| [04 — Cải tiến 3: Machine Learning](04-cai-tien-3-machine-learning.md) | Đặt ML ở đâu và tại sao, đặc trưng, huấn luyện, kết quả |
+| [05 — Triển khai](05-trien-khai.md) | Cài đặt, cấu hình, kịch bản demo |
+| [06 — Kiểm thử & kết quả](06-kiem-thu-va-ket-qua.md) | 237 test, lỗi do e2e tìm ra, khoá API bị lộ |
