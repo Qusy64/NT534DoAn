@@ -68,6 +68,85 @@ def load_report_corpus(
     return vectors, labels
 
 
+# ----------------------------------------------------- MalBehavD-V1 (that)
+#: Cac dac trung tong hop tinh duoc tu MOT chuoi API thuan - tap MalBehavD-V1
+#: chi co chuoi API nen khong dung duoc cac dac trung ve signature, mang hay
+#: file bi tha. Giu dung danh sach nay de khong lech train/serve.
+#:
+#: KHONG co ``n_api_calls`` / ``n_api_distinct``: MalBehavD-V1 cat moi mau o
+#: 175 loi goi dau tien, trong khi mot bao cao CAPE that co hang chuc nghin.
+#: Dua hai dac trung dem tho do vao se tao lech thang nghiem trong giua luc
+#: huan luyen va luc chay - do la loi tung lam mot bao cao rong duoc cham
+#: diem CAO HON mot bao cao trojan that. Chi giu cac dac trung ty le va
+#: co/khong, von bat bien theo do dai bao cao.
+API_DERIVABLE_FEATURES: tuple[str, ...] = (
+    "api_ratio_process",
+    "api_ratio_registry",
+    "api_ratio_file",
+    "api_ratio_network",
+    "api_ratio_synchronisation",
+    "api_ratio_crypto",
+    "api_ratio_services",
+    "api_ratio_system",
+    "api_ratio_misc",
+    "has_injection_api",
+)
+
+
+def load_malbehavd(
+    path: Path, top_apis: int = 150
+) -> tuple[list[list[float]], list[int], tuple[str, ...]]:
+    """Doc tap MalBehavD-V1 va dung ma tran dac trung.
+
+    MalBehavD-V1 (Maniriho et al.) la 2.570 mau PE da duoc chay THAT trong
+    Cuckoo Sandbox: 1.285 lanh tinh va 1.285 ma doc, moi mau la chuoi ten API
+    theo thu tu goi. Day la du lieu hanh vi that, thay cho kho mau mo phong.
+
+    Tra ve ``(vectors, labels, feature_names)``. ``feature_names`` gom cac dac
+    trung tong hop cong voi ``top_apis`` API xuat hien nhieu nhat, va duoc luu
+    kem trong file mo hinh de luc chay dung lai dung thu tu do.
+    """
+    import csv as _csv
+    from collections import Counter
+
+    from amp.ml.features_dynamic import (
+        API_PRESENCE_PREFIX,
+        build_vector,
+        report_from_api_sequence,
+    )
+
+    sequences: list[list[str]] = []
+    labels: list[int] = []
+    with open(path, newline="", encoding="utf-8", errors="replace") as handle:
+        reader = _csv.reader(handle)
+        header = next(reader)
+        try:
+            label_index = [h.lower() for h in header].index("labels")
+        except ValueError:  # pragma: no cover
+            label_index = 1
+        for row in reader:
+            if len(row) <= label_index:
+                continue
+            try:
+                labels.append(int(row[label_index]))
+            except ValueError:
+                continue
+            sequences.append([cell for cell in row[label_index + 1:] if cell])
+
+    frequency: Counter[str] = Counter()
+    for sequence in sequences:
+        frequency.update(name.lower() for name in sequence)
+
+    feature_names = API_DERIVABLE_FEATURES + tuple(
+        f"{API_PRESENCE_PREFIX}{name}" for name, _ in frequency.most_common(top_apis)
+    )
+    vectors = [
+        build_vector(report_from_api_sequence(sequence), feature_names)
+        for sequence in sequences
+    ]
+    return vectors, labels, feature_names
+
+
 # --------------------------------------------------------------- mo phong
 #: Khoang gia tri quan sat duoc tu bao cao that cua do an va tu tai lieu
 #: Cuckoo/CAPE. Dang (trung binh_lanh, lech_lanh, trung binh_doc, lech_doc).

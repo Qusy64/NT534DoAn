@@ -130,13 +130,47 @@ def bump_toolchain_versions(data: bytes) -> bytes:
     return _with_pe(data, mutate)
 
 
+IMAGE_FILE_DLL = 0x2000
+
+
+def pose_as_dll(data: bytes) -> bytes:
+    """Bat co IMAGE_FILE_DLL.
+
+    Do tren tap ClaMP: 56.3% mau lanh tinh la DLL nhung chi 1.8% mau doc hai
+    la DLL, nen ``FH_char12`` tro thanh dac trung quan trong nhat cua mo hinh
+    (17% do quan trong). Day la thien lech cua tap du lieu chu khong phai tin
+    hieu ma doc - va lat mot bit la gia mao duoc.
+    """
+    return _with_pe(
+        data,
+        lambda pe: setattr(
+            pe.FILE_HEADER, "Characteristics",
+            pe.FILE_HEADER.Characteristics | IMAGE_FILE_DLL,
+        ),
+    )
+
+
+def plausible_checksum(data: bytes) -> bytes:
+    """Dat CheckSum dung thay vi de 0.
+
+    Do tren ClaMP: 59.2% mau doc hai de CheckSum = 0, con mau lanh tinh chi
+    9.8%. Tinh lai checksum dung la viec mot dong lenh.
+    """
+
+    def mutate(pe) -> None:
+        pe.OPTIONAL_HEADER.CheckSum = pe.generate_checksum()
+
+    return _with_pe(data, mutate)
+
+
 def combined_attack(data: bytes) -> bytes:
     """Tat ca thu doan tren cong lai - truong hop xau nhat."""
     for step in (
         rename_suspicious_sections,
-        zero_checksum,
+        plausible_checksum,
         set_modern_security_flags,
         bump_toolchain_versions,
+        pose_as_dll,
     ):
         data = step(data)
     return pad_with_zeros(data)
@@ -149,6 +183,8 @@ MUTATIONS: tuple[Mutation, ...] = (
     Mutation("zero_checksum", "Xoa truong CheckSum", zero_checksum),
     Mutation("modern_flags", "Bat co ASLR/DEP/CFG", set_modern_security_flags),
     Mutation("bump_versions", "Nang phien ban linker / he dieu hanh", bump_toolchain_versions),
+    Mutation("pose_as_dll", "Bat co IMAGE_FILE_DLL (dac trung so 1 cua mo hinh)", pose_as_dll),
+    Mutation("fix_checksum", "Tinh lai CheckSum cho dung", plausible_checksum),
     Mutation("combined", "Ket hop tat ca thu doan tren", combined_attack),
 )
 

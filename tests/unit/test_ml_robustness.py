@@ -80,7 +80,6 @@ def test_version_bump_changes_toolchain_fields(tmp_path: Path) -> None:
 def test_combined_attack_applies_everything(tmp_path: Path) -> None:
     after = features_of(combined_attack(PACKED_LIKE), tmp_path, "b.exe")
     assert after["sus_sections"] == 0
-    assert after["CheckSum"] == 0
     assert after["OH_DLLchar0"] == 1
     assert after["filesize"] > len(PACKED_LIKE)
 
@@ -128,3 +127,31 @@ def test_evaluate_robustness_runs_against_the_real_model(tmp_path: Path) -> None
     )
     assert len(rows) == len(MUTATIONS)
     assert all(0.0 <= row.mutated <= 1.0 for row in rows)
+
+
+def test_pose_as_dll_flips_the_models_top_feature(tmp_path: Path) -> None:
+    """FH_char12 la dac trung quan trong nhat (17%) nhung chi la thien lech
+    cua tap du lieu: 56.3% mau lanh tinh la DLL, 1.8% mau doc hai la DLL.
+    Gia mao no chi la lat mot bit."""
+    from amp.ml.robustness import pose_as_dll
+
+    before = features_of(PACKED_LIKE, tmp_path, "a.exe")
+    after = features_of(pose_as_dll(PACKED_LIKE), tmp_path, "b.exe")
+    assert before["FH_char12"] == 0
+    assert after["FH_char12"] == 1
+
+
+def test_fix_checksum_produces_a_nonzero_value(tmp_path: Path) -> None:
+    """59.2% mau doc hai de CheckSum = 0 - tinh lai cho dung la mot dong lenh."""
+    from amp.ml.robustness import plausible_checksum
+
+    data = build_mini_pe(checksum=0)
+    assert features_of(data, tmp_path, "a.exe")["CheckSum"] == 0
+    assert features_of(plausible_checksum(data), tmp_path, "b.exe")["CheckSum"] != 0
+
+
+def test_combined_attack_now_includes_the_new_mutations(tmp_path: Path) -> None:
+    after = features_of(combined_attack(PACKED_LIKE), tmp_path, "b.exe")
+    assert after["FH_char12"] == 1       # gia dang DLL
+    assert after["CheckSum"] != 0        # checksum hop le
+    assert after["sus_sections"] == 0    # ten section da doi

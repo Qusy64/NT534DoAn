@@ -2,11 +2,14 @@
 
 Hai cach dung:
 
-    # 1) Tren kho bao cao THAT cua phong lab (khuyen nghi cho bao cao do an)
+    # 1) Tren tap MalBehavD-V1 - 2.570 mau da chay THAT trong Cuckoo (mac dinh)
+    python -m amp.ml.train_dynamic --malbehavd data/raw/MalBehavD-V1-dataset.csv
+
+    # 2) Tren kho bao cao CAPE cua chinh phong lab (tot nhat neu co)
     python -m amp.ml.train_dynamic --reports-dir data/reports \
                                    --labels data/reports/labels.csv
 
-    # 2) Bootstrap bang du lieu mo phong de chay thu pipeline ngay
+    # 3) Bootstrap bang du lieu mo phong - chi de chay thu pipeline
     python -m amp.ml.train_dynamic --bootstrap 2000
 
 ``labels.csv`` co hai cot: ``report`` (ten file JSON) va ``label`` (0/1).
@@ -22,7 +25,14 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from amp.ml.dataset import load_report_corpus, synthesise_dynamic_corpus
+from amp.ml.calibration import (
+    DEFAULT_TARGET_FPRS,
+    calibrate,
+    choose_calibration,
+    expected_calibration_error,
+    threshold_at_fpr,
+)
+from amp.ml.dataset import load_malbehavd, load_report_corpus, synthesise_dynamic_corpus
 from amp.ml.model_store import ModelBundle, save_bundle
 from amp.ml.schema import DYNAMIC_FEATURES
 
@@ -38,6 +48,7 @@ def train(
     synthetic: bool,
     source: str,
     random_state: int = 42,
+    feature_names: tuple[str, ...] = DYNAMIC_FEATURES,
 ) -> dict[str, Any]:
     from sklearn.ensemble import GradientBoostingClassifier
     from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
@@ -46,13 +57,20 @@ def train(
     if len(set(labels)) < 2:
         raise SystemExit("Can ca mau lanh tinh (0) va mau doc hai (1) de huan luyen.")
 
-    x_train, x_test, y_train, y_test = train_test_split(
+    # Chia ba phan nhu ben mo hinh tinh: hoc / hieu chinh / danh gia.
+    x_rest, x_test, y_rest, y_test = train_test_split(
         vectors, labels, test_size=0.2, random_state=random_state, stratify=labels
+    )
+    x_train, x_calib, y_train, y_calib = train_test_split(
+        x_rest, y_rest, test_size=0.25, random_state=random_state, stratify=y_rest
     )
     model = GradientBoostingClassifier(random_state=random_state)
     model.fit(x_train, y_train)
 
-    probabilities = model.predict_proba(x_test)[:, 1]
+    raw_probabilities = model.predict_proba(x_test)[:, 1]
+    method = choose_calibration(model, x_calib, y_calib, random_state)
+    calibrated = calibrate(model, x_calib, y_calib, method=method)
+    probabilities = calibrated.predict_proba(x_test)[:, 1]
     predictions = (probabilities >= 0.5).astype(int)
     report = classification_report(y_test, predictions, output_dict=True, digits=4)
     folds = min(5, min(labels.count(0), labels.count(1)))
@@ -66,9 +84,27 @@ def train(
         "model_type": "GradientBoostingClassifier",
         "stage": "dynamic_behaviour",
         "synthetic": synthetic,
+        "calibration": method,
         "source": source,
         "dataset_rows": len(labels),
-        "n_features": len(DYNAMIC_FEATURES),
+        "n_features": len(feature_names),
+        "rows_train": len(y_train),
+        "rows_calibration": len(y_calib),
+        "rows_test": len(y_test),
+        "ece_before_calibration": float(
+            expected_calibration_error(y_test, raw_probabilities)
+        ),
+        "ece_after_calibration": float(expected_calibration_error(y_test, probabilities)),
+        "recommended_thresholds": [
+            {
+                "target_fpr": c.target_fpr,
+                "threshold": round(c.threshold, 4),
+                "actual_fpr": round(c.actual_fpr, 5),
+                "recall": round(c.recall, 4),
+                "precision": round(c.precision, 4),
+            }
+            for c in (threshold_at_fpr(y_test, probabilities, f) for f in DEFAULT_TARGET_FPRS)
+        ],
         "trained_on": date.today().isoformat(),
         "accuracy": float(report["accuracy"]),
         "precision_malware": float(report["1"]["precision"]),
@@ -80,12 +116,15 @@ def train(
         "top_features": [
             {"name": name, "importance": float(value)}
             for name, value in sorted(
-                zip(DYNAMIC_FEATURES, model.feature_importances_),
+                zip(feature_names, model.feature_importances_),
                 key=lambda pair: -pair[1],
             )[:15]
         ],
     }
-    save_bundle(ModelBundle(model=model, feature_names=DYNAMIC_FEATURES, metadata=metadata), output)
+    save_bundle(
+        ModelBundle(model=calibrated, feature_names=feature_names, metadata=metadata),
+        output,
+    )
     return metadata
 
 
@@ -93,13 +132,24 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Huan luyen mo hinh ML dong (hanh vi)")
     parser.add_argument("--reports-dir", type=Path)
     parser.add_argument("--labels", type=Path)
+    parser.add_argument("--malbehavd", type=Path, metavar="CSV",
+                        help="huan luyen tren tap MalBehavD-V1 (du lieu Cuckoo THAT)")
+    parser.add_argument("--top-apis", type=int, default=150,
+                        help="so API pho bien nhat dua vao lam dac trung")
     parser.add_argument("--bootstrap", type=int, metavar="N",
-                        help="sinh N mau mo phong thay vi doc bao cao that")
+                        help="sinh N mau mo phong - CHI de chay thu, khong dung bao cao")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--random-state", type=int, default=42)
     args = parser.parse_args(argv)
 
-    if args.reports_dir and args.labels:
+    if args.malbehavd:
+        vectors, labels, feature_names = load_malbehavd(args.malbehavd, args.top_apis)
+        metadata = train(
+            vectors, labels, args.output,
+            synthetic=False, source=f"MalBehavD-V1 ({args.malbehavd.name})",
+            random_state=args.random_state, feature_names=feature_names,
+        )
+    elif args.reports_dir and args.labels:
         vectors, labels = load_report_corpus(args.reports_dir, args.labels)
         if len(labels) < MIN_REAL_SAMPLES:
             print(
@@ -124,10 +174,20 @@ def main(argv: list[str] | None = None) -> int:
             "hinh huan luyen lai bang bao cao sandbox that.\n"
         )
     else:
-        parser.error("Can --reports-dir va --labels, hoac --bootstrap N")
+        parser.error(
+            "Can mot trong: --malbehavd CSV | --reports-dir + --labels | --bootstrap N"
+        )
 
     print(json.dumps(metadata, indent=2, ensure_ascii=False))
-    print(f"\nDa luu mo hinh vao: {args.output}")
+    print(f"\nDa luu mo hinh vao: {args.output}\n")
+    if metadata.get("recommended_thresholds"):
+        print("Nguong de nghi (chon theo muc bao dong gia chap nhan duoc):")
+        print(f"  {'FPR muc tieu':>14} {'nguong':>8} {'FPR that':>10} {'bat duoc':>10}")
+        for row in metadata["recommended_thresholds"]:
+            print(
+                f"  {row['target_fpr']:>13.1%} {row['threshold']:>8.3f} "
+                f"{row['actual_fpr']:>10.2%} {row['recall']:>10.2%}"
+            )
     return 0
 
 

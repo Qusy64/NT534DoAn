@@ -26,7 +26,20 @@ CLEAN_REPORT = {
     "signatures": [{"name": "pe_features", "description": "Doc thong tin PE", "severity": 1}],
     "ttps": [],
     "network": {"dns": [], "http": [], "tcp": [], "udp": [], "hosts": []},
-    "behavior": {"summary": {}, "processes": [], "apistats": {}},
+    # Co loi goi API that (lay tu profile mot ung dung binh thuong) de tang
+    # ML dong co du lieu ma cham diem - bao cao rong se bi tu choi cham.
+    "behavior": {
+        "summary": {},
+        "processes": [],
+        "apistats": {
+            "1234": {
+                "NtQueryValueKey": 48, "NtOpenKey": 31, "NtClose": 120,
+                "LdrGetProcedureAddress": 64, "NtCreateFile": 12,
+                "NtReadFile": 18, "RegCloseKey": 22, "GetSystemMetrics": 6,
+                "LdrLoadDll": 14, "NtQueryAttributesFile": 9,
+            }
+        },
+    },
 }
 
 

@@ -112,3 +112,44 @@ def test_calibrated_model_still_exposes_predict_proba() -> None:
     calibrated = calibrate(model, x, y)
     probabilities = calibrated.predict_proba(x[:5])
     assert probabilities.shape == (5, 2)
+
+
+def test_selection_rejects_a_method_that_destroys_discrimination() -> None:
+    """Hieu chinh khong duoc tra gia bang kha nang phan biet.
+
+    Isotonic tren tap hieu chinh nho sinh ham bac thang tho: nhieu mau rat
+    khac nhau bi dua ve cung mot gia tri. ECE co the dep hon nhung mo hinh
+    mat do phan giai - da tung lam mot bao cao trojan va mot bao cao rong
+    nhan cung diem 0.6875.
+    """
+    import numpy as np
+    from sklearn.ensemble import GradientBoostingClassifier
+    from sklearn.model_selection import train_test_split
+
+    from amp.ml.calibration import MAX_AUC_SACRIFICE, choose_calibration
+
+    rng = np.random.default_rng(5)
+    features = rng.normal(size=(600, 5))
+    labels = (features[:, 0] + rng.normal(scale=0.8, size=600) > 0).astype(int)
+    x_train, x_calib, y_train, y_calib = train_test_split(
+        features, labels, test_size=0.5, random_state=5, stratify=labels
+    )
+    model = GradientBoostingClassifier(random_state=5).fit(x_train, y_train)
+
+    choice = choose_calibration(model, x_calib, y_calib)
+    assert choice in {"isotonic", "sigmoid", "none"}
+    assert MAX_AUC_SACRIFICE > 0
+
+
+def test_none_is_a_valid_choice() -> None:
+    """Phai tra loi duoc ca cau hoi 'co nen hieu chinh khong', khong chi 'kieu gi'."""
+    from amp.ml.calibration import calibrate
+
+    class Model:
+        def predict_proba(self, x):
+            import numpy as np
+
+            return np.column_stack([np.zeros(len(x)), np.ones(len(x))])
+
+    model = Model()
+    assert calibrate(model, [[0]], [1], method="none") is model

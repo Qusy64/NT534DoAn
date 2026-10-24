@@ -124,19 +124,17 @@ chia 80/20 có phân tầng, `random_state=42`.
 
 | Chỉ số | Giá trị |
 |---|---|
-| Accuracy (tập test) | **0.9914** |
-| Precision (lớp mã độc) | 0.9872 |
-| Recall (lớp mã độc) | 0.9963 |
-| F1 (lớp mã độc) | 0.9918 |
-| ROC-AUC | **0.9996** |
-| Cross-validation 5-fold | 0.9900 ± 0.0029 |
+| Accuracy (tập test) | **0.9933** |
+| Precision (lớp mã độc) | 0.9927 |
+| Recall (lớp mã độc) | 0.9945 |
+| F1 (lớp mã độc) | 0.9936 |
+| ROC-AUC | **0.9994** |
+| Cross-validation 5-fold | 0.9900 |
+| Chia dữ liệu | 3.126 train / 1.042 hiệu chỉnh / 1.042 test |
 
-Ma trận nhầm lẫn (1.042 mẫu test):
-
-|  | dự đoán lành | dự đoán độc |
-|---|---|---|
-| **thực tế lành** | 491 | 7 |
-| **thực tế độc** | 2 | 542 |
+> Con số này **không** đo được năng lực phát hiện thật — xem phần nghiên cứu
+> loại bỏ đặc trưng ở §8, nơi chứng minh 14 đặc trưng kiểu "file có được build
+> tử tế không" một mình đã đạt 93.67%.
 
 10 đặc trưng quan trọng nhất:
 
@@ -178,37 +176,59 @@ Bộ trích xuất đã được kiểm chứng trên **báo cáo Cuckoo thật 
 Bản rút gọn của báo cáo này nằm trong `tests/fixtures/cuckoo_report_trojan.json`
 và được dùng làm fixture kiểm thử.
 
-### 5.2 Huấn luyện trên dữ liệu thật (cách nên làm cho báo cáo)
+### 5.2 Dữ liệu huấn luyện: MalBehavD-V1 (dữ liệu Cuckoo thật)
 
-```bash
-# 1. Thu thập báo cáo JSON từ CAPE vào data/reports/
-# 2. Gán nhãn (VirusTotal: >= 5 engine báo độc hại = 1, 0 engine = 0)
-python scripts/label_reports_from_virustotal.py --reports-dir data/reports
-# 3. Huấn luyện
-python -m amp.ml.train_dynamic --reports-dir data/reports --labels data/reports/labels.csv
-```
+| | |
+|---|---|
+| Nguồn | Maniriho et al., https://github.com/mpasco/MalBehavD-V1 |
+| Số mẫu | **2.570** mẫu PE đã chạy thật trong Cuckoo Sandbox |
+| Cân bằng | 1.285 lành tính / 1.285 mã độc |
+| Nội dung | Chuỗi tên API theo thứ tự gọi |
 
-### 5.3 Mô hình bootstrap đi kèm repo
+Tải về: `python scripts/fetch_dataset.py` (tải cả ClaMP và MalBehavD-V1).
 
-Vì phòng lab chưa có sẵn kho báo cáo đã gán nhãn, repo đi kèm một mô hình
-**huấn luyện trên dữ liệu mô phỏng** để pipeline chạy được ngay:
+> Phiên bản trước của repo này dùng **dữ liệu mô phỏng** cho tầng động. Đã bỏ.
+> Metadata của mô hình nay ghi `synthetic: false`.
 
-```bash
-python -m amp.ml.train_dynamic --bootstrap 3000
-```
+### 5.3 Chống lệch train/serve: dùng chung một đoạn mã
+
+Tập huấn luyện chỉ có chuỗi API, báo cáo CAPE thật thì có đủ thứ. Để hai phía
+không lệch nhau, lúc huấn luyện ta **dựng một `SandboxReport` tối thiểu từ
+chuỗi API** rồi cho đi qua **đúng bộ trích xuất đặc trưng** dùng lúc chạy
+(`report_from_api_sequence` → `build_vector`). Không có hai đường mã song song
+thì không có chỗ cho lệch.
+
+Danh sách đặc trưng được **lưu trong file mô hình**, không nằm cứng trong
+schema — nên huấn luyện lại trên kho báo cáo của phòng lab không cần sửa code.
+
+### 5.4 Hai bài học phải trả giá mới có
+
+**(a) Đặc trưng phải bất biến theo độ dài báo cáo.**
+Phiên bản đầu đưa `n_api_calls` và `n_api_distinct` vào mô hình. MalBehavD cắt
+mỗi mẫu ở 175 lời gọi đầu; một báo cáo CAPE thật có hàng chục nghìn. Hai phía
+lệch thang hoàn toàn, và hậu quả quan sát được là: **một báo cáo rỗng được chấm
+0.78 còn một trojan thật chỉ 0.50**. Đã bỏ hai đặc trưng đếm thô, chỉ giữ tỷ lệ
+và cờ có/không. Bỏ xong thì accuracy **tăng** 0.9377 → 0.9533.
+
+**(b) Không ngoại suy ra ngoài vùng đã thấy.**
+Báo cáo không có lời gọi API nào → vector toàn 0, một vùng mô hình chưa bao giờ
+gặp. Nay `DynamicPredictor` **từ chối chấm điểm** trong trường hợp đó và nhường
+cho bộ luật, thay vì trả về một con số vô nghĩa.
+
+### 5.5 Kết quả
 
 | Chỉ số | Giá trị |
 |---|---|
-| Số mẫu | 3.000 (đã trộn 6% nhãn nhiễu) |
-| Accuracy | 0.9367 |
-| F1 (mã độc) | 0.9373 |
-| ROC-AUC | 0.9386 |
+| Accuracy | **0.9533** |
+| Precision / Recall / F1 (mã độc) | 0.9605 / 0.9455 / 0.9529 |
+| ROC-AUC | 0.9789 |
+| Cross-validation | 0.9521 |
+| Số đặc trưng | 160 (11 tỷ lệ + 1 cờ + 148 API có/không) |
+| Hiệu chỉnh được chọn | **none** — xem §6.3 |
 
-> **Mô hình này KHÔNG được dùng làm kết quả trong báo cáo.** Nó chỉ để chạy thử
-> đầu-cuối. Metadata mang cờ `synthetic: true`, và `DynamicPredictor` tự động
-> chèn dòng cảnh báo "mô hình đang dùng dữ liệu huấn luyện mô phỏng" vào trang
-> kết quả hiển thị cho người dùng. Khi có báo cáo thật, huấn luyện lại là cờ
-> này biến mất.
+Đặc trưng quan trọng nhất: `api_ratio_file`, `has_api:createprocessinternalw`,
+`api_ratio_network`, `api_ratio_system` — đều là tín hiệu hành vi thật, không
+phải dấu vết của cách thu thập dữ liệu.
 
 ## 6. Hiệu chỉnh xác suất và chọn ngưỡng theo ràng buộc nghiệp vụ
 
@@ -227,35 +247,59 @@ Dữ liệu nay chia **ba** phần chứ không phải hai: `train` (3.126) / `c
 (isotonic regression) học trên `calib`, đánh giá trên `test`. Hiệu chỉnh trên
 chính tập test sẽ cho con số đẹp giả tạo.
 
-| Chỉ số | Trước hiệu chỉnh | Sau hiệu chỉnh |
-|---|---|---|
-| ECE (Expected Calibration Error) | 0.0357 | **0.0028** |
-
-Giảm **13 lần**. Bảng độ tin cậy sau hiệu chỉnh (`mean_predicted` ≈ `observed`
-nghĩa là xác suất đáng tin):
-
-| Khoảng điểm | Số mẫu | Dự đoán TB | Thực tế |
+| Mô hình | Phương pháp được chọn | ECE trước | ECE sau |
 |---|---|---|---|
-| 0.0 – 0.1 | 487 | 0.001 | 0.000 |
-| 0.5 – 0.6 | 16 | 0.500 | 0.438 |
-| 0.8 – 0.9 | 6 | 0.875 | 0.833 |
-| 0.9 – 1.0 | 533 | 1.000 | 0.998 |
+| Tĩnh (RandomForest) | **sigmoid** | 0.0357 | **0.0056** |
+| Động (GradientBoosting) | **none** | 0.0244 | 0.0244 |
 
-### 6.3 Ngưỡng suy từ ràng buộc, không đặt tay
+### 6.3 Chọn phương pháp bằng đo đạc, kể cả chọn "không hiệu chỉnh"
+
+Không đoán xem isotonic hay sigmoid hợp hơn — đo. Ba phương án được so bằng
+**5-fold ngay trên tập hiệu chỉnh** (tập kiểm thử không bị đụng tới nên không
+rò rỉ kết quả):
+
+* `isotonic` — mạnh hơn, nhưng dễ quá khớp khi tập hiệu chỉnh nhỏ
+* `sigmoid` (Platt) — ổn định hơn
+* `none` — **bắt buộc phải có trong danh sách**, vì câu hỏi đúng là *"có nên
+  hiệu chỉnh không, và nếu có thì kiểu gì"*
+
+Tiêu chí không chỉ là ECE. Một bài học nữa phải trả giá mới có: isotonic trên
+tập hiệu chỉnh nhỏ sinh hàm bậc thang thô, **nhiều mẫu rất khác nhau bị đưa về
+cùng một giá trị** — đã từng làm một báo cáo trojan thật và một báo cáo rỗng
+cùng nhận điểm 0.6875. ECE đẹp hơn nhưng mô hình mất độ phân giải. Vì vậy
+phương pháp nào làm tụt AUC quá `MAX_AUC_SACRIFICE` (0.002) bị loại trước, rồi
+mới chọn ECE thấp nhất trong số còn lại.
+
+Kết quả: mô hình tĩnh chọn `sigmoid` (ECE giảm 6 lần, AUC còn tăng nhẹ), mô
+hình động chọn `none` — GradientBoosting vốn đã khá chuẩn, hiệu chỉnh thêm chỉ
+tốn độ phân biệt mà không được gì. **Quy trình mới là thứ đáng giá, không phải
+con số.**
+
+### 6.4 Ngưỡng suy từ ràng buộc, không đặt tay
 
 Với một gateway, câu hỏi đúng không phải "ngưỡng bao nhiêu" mà là **"được phép
 chặn nhầm bao nhiêu phần trăm file lành tính?"**. Từ đó suy ngược ra ngưỡng:
 
+Mô hình **tĩnh** (ClaMP):
+
 | FPR mục tiêu | Ngưỡng | FPR thực tế | Bắt được |
 |---|---|---|---|
-| 0.1% | 1.000 | 0.20% | 97.61% |
-| 0.5% | 0.875 | 0.40% | 98.71% |
-| **1.0%** | **0.875** | **0.40%** | **98.71%** |
-| 5.0% | 0.010 | 4.42% | 100.00% |
+| 0.1% | 0.998 | 0.00% | 76.65% |
+| 0.5% | 0.724 | 0.40% | 99.08% |
+| **1.0%** | **0.591** | **0.60%** | **99.45%** |
+| 5.0% | 0.032 | 4.62% | 100.00% |
 
-`make train-static` in thẳng ra khuyến nghị:
-*"Đặt `AMP_ML_BLOCK_THRESHOLD=0.88` để chặn nhầm khoảng 0.4% file lành tính và
-vẫn bắt được 98.7% mã độc."* — một câu có thể đưa thẳng vào báo cáo và bảo vệ được.
+Mô hình **động** (MalBehavD-V1):
+
+| FPR mục tiêu | Ngưỡng | FPR thực tế | Bắt được |
+|---|---|---|---|
+| 0.1% | 0.943 | 0.00% | 85.99% |
+| 0.5% | 0.906 | 0.39% | 89.88% |
+| **1.0%** | **0.874** | **0.78%** | **91.05%** |
+| 5.0% | 0.465 | 4.28% | 94.94% |
+
+`make train-static` in thẳng ra khuyến nghị đặt `AMP_ML_BLOCK_THRESHOLD` bao
+nhiêu — một câu có thể đưa thẳng vào báo cáo và bảo vệ được.
 
 Code: [`src/amp/ml/calibration.py`](../src/amp/ml/calibration.py).
 
@@ -271,7 +315,7 @@ make adversarial                          # trên mẫu PE tự sinh
 make adversarial-real SAMPLES=~/mau-pe    # trên kho mẫu thật của lab
 ```
 
-Bảy phép biến đổi được thử, đều chỉ **sửa header, không đổi hành vi khi chạy** —
+Chín phép biến đổi được thử, đều chỉ **sửa header, không đổi hành vi khi chạy** —
 đúng loại thủ đoạn rẻ tiền nhất mà kẻ tấn công thử đầu tiên:
 
 | Phép biến đổi | Tác động lên đặc trưng |
@@ -282,7 +326,15 @@ Bảy phép biến đổi được thử, đều chỉ **sửa header, không đ
 | `zero_checksum` | xoá `CheckSum` |
 | `modern_flags` | bật ASLR/DEP/CFG cho giống file biên dịch tử tế |
 | `bump_versions` | nâng phiên bản linker/OS |
+| `pose_as_dll` | bật cờ `IMAGE_FILE_DLL` — **đặc trưng quan trọng nhất của mô hình** |
+| `fix_checksum` | tính lại `CheckSum` cho đúng thay vì để 0 |
 | `combined` | tất cả cộng lại |
+
+Hai phép cuối được thêm **sau khi** nghiên cứu loại bỏ đặc trưng (§8) chỉ ra
+`FH_char12` và `CheckSum` là hai chỗ dễ giả mạo nhất. Đo lại thì đúng như dự
+đoán: `pose_as_dll` trở thành thủ đoạn đơn lẻ hiệu quả nhất (điểm tụt trung
+bình 0.130 so với 0.042 của việc độn byte). Phân tích dự đoán, đo đạc xác
+nhận — đó là vòng khép kín nên có trong báo cáo.
 
 Hai con số cần đọc: **`mean_drop`** (điểm tụt trung bình — càng lớn càng dễ bị
 qua mặt) và **`flipped`** (số mẫu bị lật hẳn nhãn từ độc hại sang sạch — bất kỳ
@@ -293,24 +345,62 @@ giá trị nào > 0 đều là né tránh thành công).
 
 Code: [`src/amp/ml/robustness.py`](../src/amp/ml/robustness.py).
 
-## 8. Còn có thể làm thêm gì
+## 8. Nghiên cứu loại bỏ đặc trưng: bao nhiêu phần của 99% là thật?
 
-Xếp theo tỷ lệ *giá trị cho báo cáo / công sức bỏ ra*:
+```bash
+make ablation
+```
 
-| # | Việc | Vì sao đáng làm | Công sức |
+Nghi ngờ có cơ sở: ClaMP ghép mẫu lành tính từ file hệ thống Windows (có chữ
+ký, có version info, phần lớn là DLL) với mẫu độc hại tải từ kho malware. Một
+mô hình có thể đạt điểm cao chỉ bằng cách học *"file này có được build tử tế
+không"*.
+
+Số đo trên chính tập ClaMP:
+
+| Đặc trưng | Mẫu lành tính | Mẫu mã độc |
+|---|---|---|
+| `FH_char12` (là DLL) | 56.3% | **1.8%** |
+| `fileinfo` (có version info) | 81.2% | 29.9% |
+| `CheckSum = 0` | 9.8% | **59.2%** |
+
+Kết quả loại bỏ:
+
+| Bộ đặc trưng | Số đặc trưng | Accuracy | Tụt |
 |---|---|---|---|
-| 1 | **Gán nhãn kho báo cáo CAPE thật** rồi huấn luyện lại mô hình động | Đây là lỗ hổng lớn nhất còn lại — mô hình động hiện tại là bootstrap mô phỏng | Trung bình (cần chạy sandbox nhiều mẫu) |
-| 2 | **So sánh trực diện ML vs luật cũ** trên cùng kho báo cáo đó | Thầy chắc chắn hỏi "ML hơn luật cũ bao nhiêu?" — cần bảng ma trận nhầm lẫn cạnh nhau | Thấp (có dữ liệu là chạy được ngay) |
-| 3 | **Chia tập theo thời gian** (huấn luyện trên mẫu cũ, kiểm thử trên mẫu mới) | Chia ngẫu nhiên cho kết quả lạc quan giả; mã độc trôi theo thời gian | Thấp |
-| 4 | **Giải thích từng dự đoán** (SHAP) | Trang chặn nói được "chặn vì entropy 7.9 + không có version info" thay vì chỉ một con số | Trung bình |
-| 5 | **Dùng tập lớn hơn**: EMBER-2018 (1,1 triệu mẫu) hoặc BODMAS | ClaMP cũ và dễ; EMBER cho con số sát thực tế hơn nhiều | Cao (dữ liệu vài GB) |
-| 6 | **Nghiên cứu loại bỏ đặc trưng** (ablation) | Chỉ ra đặc trưng nào thật sự cần — một mục phân tích tốt cho báo cáo | Thấp |
-| 7 | **Phát hiện trôi khái niệm** (concept drift) + lịch huấn luyện lại | Phần "vận hành lâu dài" của báo cáo | Thấp (chủ yếu là viết) |
+| Đầy đủ | 66 | 0.9914 | — |
+| Bỏ `FH_char12` | 65 | 0.9914 | 0.0000 |
+| Bỏ `fileinfo` | 65 | 0.9933 | −0.0019 |
+| Bỏ `CheckSum` | 65 | 0.9894 | +0.0019 |
+| Bỏ 11 cờ bảo mật | 55 | 0.9933 | −0.0019 |
+| **Bỏ tất cả nhóm trên** | 52 | 0.9818 | **+0.0096** |
+| **CHỈ dùng các nhóm bị nghi** | 14 | **0.9367** | — |
 
-Mục 1 và 2 nên làm trước: chúng biến phần ML từ "có chạy" thành "chứng minh
-được là tốt hơn cách cũ".
+**Đọc cho đúng:** mô hình không *phụ thuộc* vào nhóm nào — bỏ hết 14 đặc trưng
+bị nghi thì chỉ tụt 0.96 điểm phần trăm. Nhưng chiều ngược lại cho thấy vấn đề
+thật: **chỉ 14 đặc trưng "file có được build tử tế không" đã đạt 93.67%**. Nghĩa
+là hai lớp trong ClaMP tách nhau quá dễ, và phần lớn thông tin bị trùng lặp
+giữa các đặc trưng.
 
-## 9. Xuống cấp mềm dẻo
+Kết luận trung thực cho báo cáo: *con số trên ClaMP đo được rằng pipeline hoạt
+động đúng, nhưng không đo được năng lực phát hiện mã độc trong thực tế, vì tập
+dữ liệu có thiên lệch hệ thống giữa hai lớp.*
+
+## 9. Còn có thể làm thêm gì
+
+| # | Việc | Trạng thái |
+|---|---|---|
+| 1 | Mô hình động trên dữ liệu thật | ✅ **xong** — MalBehavD-V1, 2.570 mẫu Cuckoo thật |
+| 2 | So sánh trực diện ML vs luật cũ | ✅ **xong** — [07](07-doi-chieu-cu-moi.md), chạy trên mẫu của chính đồ án |
+| 3 | Hiệu chỉnh xác suất + ngưỡng theo FPR | ✅ **xong** — §6 |
+| 4 | Độ bền trước né tránh | ✅ **xong** — §7 |
+| 5 | Nghiên cứu loại bỏ đặc trưng | ✅ **xong** — §8 |
+| 6 | **Huấn luyện lại trên kho báo cáo CAPE của phòng lab** | ⬜ cần hạ tầng — giá trị cao nhất còn lại |
+| 7 | Chia tập theo thời gian (mẫu cũ huấn luyện, mẫu mới kiểm thử) | ⬜ cần dữ liệu có mốc thời gian |
+| 8 | Giải thích từng dự đoán (SHAP) | ⬜ |
+| 9 | Dùng EMBER-2018 (1,1 triệu mẫu) thay ClaMP | ⬜ dữ liệu vài GB |
+
+## 10. Xuống cấp mềm dẻo
 
 | Tình huống | Hành vi |
 |---|---|
@@ -320,7 +410,7 @@ Mục 1 và 2 nên làm trước: chúng biến phần ML từ "có chạy" thà
 | File không phải PE (ví dụ `.pdf`) | Thẻ ML tĩnh `not_applicable`, vẫn detonate bình thường |
 | File model lệch schema | `ModelLoadError` kèm hướng dẫn huấn luyện lại |
 
-## 10. Tài liệu tham khảo
+## 11. Tài liệu tham khảo
 
 * A. Kumar, K.S. Kuppusamy, G. Aghila — *ClaMP: A Malware Classifier Dataset with PE header fields* — https://github.com/urwithajit9/ClaMP
 * H. Anderson, P. Roth — *EMBER: An Open Dataset for Training Static PE Malware Machine Learning Models* (2018) — https://github.com/elastic/ember

@@ -87,10 +87,12 @@ python -m amp.cli scan mau.exe --json
 ## Kiểm thử
 
 ```bash
-make test        # 296 test
+make test        # 335 test
 make test-e2e    # chỉ test đầu-cuối (mitmdump thật + HTTP thật)
 make coverage    # 88%
 make adversarial # đo độ bền của mô hình trước kỹ thuật né tránh
+make ablation    # bao nhiêu phần của điểm số là thiên lệch tập dữ liệu
+make benchmark   # so sánh hệ thống cũ vs mới trên dữ liệu đồ án cũ
 ```
 
 ---
@@ -115,19 +117,34 @@ Máy Kali ──HTTP──► MITMProxy addon
 
 Các bước trong `[ ]` chỉ chạy khi `AMP_ML_ENABLED=1`.
 
-## Kết quả mô hình tĩnh (tập ClaMP, dữ liệu thật)
+## Kết quả — cả hai mô hình đều huấn luyện trên dữ liệu thật
 
-| Accuracy | ROC-AUC | ECE trước → sau hiệu chỉnh | Ngưỡng tại FPR 1% |
-|---|---|---|---|
-| 0.9894 | 0.9988 | 0.0357 → **0.0028** | 0.875 (FPR thật 0.40%, bắt 98.71%) |
+| Tầng | Tập dữ liệu | Số mẫu | Accuracy | ROC-AUC | Ngưỡng tại FPR 1% |
+|---|---|---|---|---|---|
+| Tĩnh (PE header) | ClaMP | 5.210 | 0.9933 | 0.9994 | 0.591 → bắt 99.45% |
+| Động (hành vi) | MalBehavD-V1 (Cuckoo thật) | 2.570 | 0.9533 | 0.9789 | 0.874 → bắt 91.05% |
 
 Ngưỡng **không đặt tay**: suy ngược từ ràng buộc "được phép chặn nhầm bao nhiêu
-phần trăm file lành tính". `make train-static` in thẳng khuyến nghị đặt
-`AMP_ML_BLOCK_THRESHOLD` bao nhiêu.
+phần trăm file lành tính".
 
-> ClaMP là tập học thuật đã cũ và tương đối dễ — con số này chứng minh pipeline
-> chạy đúng, **không** có nghĩa đạt 99% trên mã độc ngoài thực tế.
-> Chi tiết: [docs/04](docs/04-cai-tien-3-machine-learning.md) §4.3.
+> **Đọc cho đúng:** nghiên cứu loại bỏ đặc trưng (`make ablation`) cho thấy 14
+> đặc trưng kiểu *"file này có được build tử tế không"* một mình đã đạt 93.67%
+> trên ClaMP. Con số 99% đo được rằng pipeline hoạt động đúng, **không** đo
+> được năng lực phát hiện ngoài thực tế. Chi tiết:
+> [docs/04 §8](docs/04-cai-tien-3-machine-learning.md).
+
+## Hệ thống mới tốt hơn cũ bao nhiêu?
+
+Chạy cả hai trên **chính mẫu và kết quả VirusTotal của đồ án cũ** (`make benchmark`):
+
+| | Bắt đúng | Bỏ lọt |
+|---|---|---|
+| Hệ thống **cũ** | 1/3 | 2 |
+| Hệ thống **mới** | 3/3 | 0 |
+
+Mẫu `a205...` trong chính demo của nhóm bị Cuckoo chấm **0.0 điểm** trong khi
+VirusTotal xác nhận **52/74 engine** là `trojan.stealer`. Chi tiết và hai lỗi
+khác của hệ thống cũ: [docs/07](docs/07-doi-chieu-cu-moi.md).
 
 ---
 
@@ -141,7 +158,8 @@ phần trăm file lành tính". `make train-static` in thẳng khuyến nghị �
 | [03 — Cải tiến 2: archive mã hoá](docs/03-cai-tien-2-ma-hoa-archive.md) | Header, kho cách ly, phòng thủ |
 | [04 — Cải tiến 3: ML](docs/04-cai-tien-3-machine-learning.md) | Đặt ML ở đâu, đặc trưng, kết quả |
 | [05 — Triển khai](docs/05-trien-khai.md) | Cài đặt, cấu hình, kịch bản demo |
-| [06 — Kiểm thử](docs/06-kiem-thu-va-ket-qua.md) | 237 test, 2 lỗi do e2e tìm ra, khoá API bị lộ |
+| [06 — Kiểm thử](docs/06-kiem-thu-va-ket-qua.md) | 335 test, các lỗi do e2e và agent rà soát tìm ra |
+| [07 — Đối chiếu cũ/mới](docs/07-doi-chieu-cu-moi.md) | Bằng chứng hệ thống mới tốt hơn, trên dữ liệu thật |
 
 ## ⚠️ Cảnh báo bảo mật quan trọng
 
@@ -153,7 +171,7 @@ cần thu hồi, cấp lại. Xem [docs/06](docs/06-kiem-thu-va-ket-qua.md) §5.
 
 ```
 src/amp/        mã nguồn (archive · intel · sandbox · ml · verdict · proxy)
-tests/          unit (230) · integration (27) · e2e (39)
+tests/          unit (269) · integration (27) · e2e (39)
 docs/           tài liệu cho báo cáo
 legacy/         mã nguồn + dữ liệu gốc của đồ án, để đối chiếu
 models/         mô hình đã huấn luyện (.joblib)

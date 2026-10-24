@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from amp.ml.features_dynamic import dynamic_features_to_vector, extract_dynamic_features
+from amp.ml.features_dynamic import build_vector, extract_dynamic_features
 from amp.ml.features_static import extract_static_features, features_to_vector
 from amp.ml.model_store import ModelBundle, ModelLoadError, load_bundle
 from amp.ml.schema import DYNAMIC_FEATURES, STATIC_FEATURES
@@ -107,7 +107,10 @@ class DynamicPredictor(_BasePredictor):
     """Cham diem tu bao cao sandbox - thay cho luat tay cua ban goc."""
 
     stage = Stage.ML_DYNAMIC
-    feature_names = DYNAMIC_FEATURES
+    #: None = chap nhan bat ky danh sach dac trung nao mo hinh mang theo.
+    #: Tang dong co the duoc huan luyen tren nhieu tap khac nhau (bao cao CAPE
+    #: cua lab, MalBehavD-V1...) voi bo dac trung khac nhau.
+    feature_names = None
 
     def predict(
         self,
@@ -119,8 +122,29 @@ class DynamicPredictor(_BasePredictor):
         if self._bundle is None:
             return self._unavailable_card()
 
+        from amp.ml.features_dynamic import extract_api_counts
+
+        if not extract_api_counts(report):
+            # Khong co loi goi API nao thi vector toan 0 - mot vung ma mo hinh
+            # chua bao gio thay luc huan luyen. Ngoai suy o day cho ra con so
+            # vo nghia, nen tu choi cham diem va de bo luat quyet dinh.
+            return ScoreCard(
+                stage=self.stage,
+                probability=0.0,
+                label="not_applicable",
+                reasons=(
+                    "Bao cao sandbox khong ghi nhan loi goi API nao nen tang ML "
+                    "dong khong cham diem.",
+                ),
+                enabled=False,
+            )
+
         features = extract_dynamic_features(report)
-        probability = self._bundle.predict_proba(dynamic_features_to_vector(features))
+        # Dung dung danh sach dac trung ma mo hinh da hoc (co the gom ca cac
+        # dac trung dang "api:<ten>"), thay vi mot schema cung.
+        probability = self._bundle.predict_proba(
+            build_vector(report, self._bundle.feature_names)
+        )
         label = _label_for(probability, block_threshold, warn_threshold)
         reasons = [f"ML dong (hanh vi): xac suat ma doc {probability:.1%} -> {label}."]
         if features["has_injection_api"]:

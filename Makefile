@@ -6,7 +6,8 @@ PORT ?= 8080
 export PYTHONPATH := $(SRC)
 
 .PHONY: help install install-ml install-dev dataset train-static train-dynamic \
-        train-all adversarial adversarial-real cape-preflight cape-fetch \
+        train-all adversarial adversarial-real ablation benchmark benchmark-ml \
+        cape-preflight cape-fetch \
         cape-verify cape-doctor run run-ml test test-unit test-e2e coverage info clean
 
 help:                      ## Liet ke cac lenh
@@ -28,8 +29,8 @@ dataset:                   ## Tai tap du lieu ClaMP
 train-static:              ## Huan luyen mo hinh ML tinh (PE header)
 	$(PY) -m amp.ml.train_static
 
-train-dynamic:             ## Huan luyen mo hinh ML dong (bootstrap mo phong)
-	$(PY) -m amp.ml.train_dynamic --bootstrap 3000
+train-dynamic:             ## Huan luyen mo hinh ML dong tren du lieu Cuckoo THAT
+	$(PY) -m amp.ml.train_dynamic --malbehavd data/raw/MalBehavD-V1-dataset.csv
 
 train-all: train-static train-dynamic  ## Huan luyen ca hai mo hinh
 
@@ -38,6 +39,15 @@ adversarial:               ## Do do ben cua mo hinh truoc cac thu doan ne tranh
 
 adversarial-real:          ## Nhu tren nhung tren kho mau that (SAMPLES=/duong/dan)
 	$(PY) scripts/adversarial_check.py --samples-dir $(SAMPLES)
+
+ablation:                  ## Do xem bao nhieu phan cua diem so la thien lech tap du lieu
+	$(PY) scripts/ablation_static.py
+
+benchmark:                 ## So sanh luat he thong CU vs he thong MOI
+	$(PY) scripts/benchmark_engines.py
+
+benchmark-ml:              ## Nhu tren nhung bat ML o he thong moi
+	$(PY) scripts/benchmark_engines.py --ml
 
 cape-preflight:            ## Kiem tra may co du dieu kien cai CAPEv2 khong
 	./scripts/setup_capev2.sh preflight

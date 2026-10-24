@@ -19,6 +19,7 @@ from typing import Any
 from amp.ml.calibration import (
     DEFAULT_TARGET_FPRS,
     calibrate,
+    choose_calibration,
     expected_calibration_error,
     reliability_table,
     threshold_at_fpr,
@@ -38,7 +39,7 @@ def train(
     n_estimators: int = 300,
     test_size: float = 0.2,
     random_state: int = 42,
-    calibration: str = "isotonic",
+    calibration: str = "auto",
 ) -> dict[str, Any]:
     """Huan luyen, hieu chinh xac suat, roi suy nguong tu muc FPR muc tieu.
 
@@ -80,6 +81,8 @@ def train(
     model.fit(x_train, y_train)
 
     raw_probabilities = model.predict_proba(x_test)[:, 1]
+    if calibration == "auto":
+        calibration = choose_calibration(model, x_calib, y_calib, random_state)
     calibrated = calibrate(model, x_calib, y_calib, method=calibration)
     probabilities = calibrated.predict_proba(x_test)[:, 1]
 
@@ -145,7 +148,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--n-estimators", type=int, default=300)
     parser.add_argument("--test-size", type=float, default=0.2)
     parser.add_argument("--random-state", type=int, default=42)
-    parser.add_argument("--calibration", choices=("isotonic", "sigmoid"), default="isotonic")
+    parser.add_argument(
+        "--calibration", choices=("auto", "isotonic", "sigmoid"), default="auto",
+        help="auto = do ECE tren tap hieu chinh roi chon cai tot hon",
+    )
     args = parser.parse_args(argv)
 
     metadata = train(

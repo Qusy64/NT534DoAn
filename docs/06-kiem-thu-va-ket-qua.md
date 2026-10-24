@@ -4,10 +4,10 @@
 
 | Tầng | Số test | Chạy cái gì thật | Lệnh |
 |---|---|---|---|
-| **Unit** | 230 | Logic từng module, file nén thật do `zip`/`7z` tạo ra, báo cáo Cuckoo thật của đồ án | `make test-unit` |
+| **Unit** | 269 | Logic từng module, file nén thật do `zip`/`7z` tạo ra, báo cáo Cuckoo thật của đồ án | `make test-unit` |
 | **Tích hợp** | 27 | Toàn bộ pipeline với sandbox/threat-intel giả lập trong tiến trình | `make test-unit` |
 | **Đầu-cuối (e2e)** | 39 | **Tiến trình `mitmdump` thật**, HTTP thật, server CAPEv2 giả lập **nói đúng REST API thật** | `make test-e2e` |
-| **Tổng** | **296** | | `make test` |
+| **Tổng** | **335** | | `make test` |
 
 Độ bao phủ: **88%** (yêu cầu tối thiểu 80%).
 
@@ -275,22 +275,32 @@ không còn chỗ nào nhận giá trị mặc định là khoá thật.
 
 | Chỉ số | Giá trị |
 |---|---|
-| Accuracy | 0.9894 |
-| ROC-AUC | 0.9988 |
-| ECE trước / sau hiệu chỉnh | 0.0357 → **0.0028** |
-| Ngưỡng tại FPR 1% | 0.875 (FPR thật 0.40%, bắt được 98.71%) |
+| Accuracy | 0.9933 |
+| ROC-AUC | 0.9994 |
+| ECE trước / sau hiệu chỉnh | 0.0357 → **0.0056** (sigmoid) |
+| Ngưỡng tại FPR 1% | 0.591 (FPR thật 0.60%, bắt được 99.45%) |
 
-Số liệu thấp hơn lần đo đầu một chút vì dữ liệu nay chia ba phần
-(train/calib/test) thay vì hai — tập huấn luyện nhỏ đi, đổi lại xác suất đáng
-tin và ngưỡng có cơ sở.
+> Nghiên cứu loại bỏ đặc trưng (`make ablation`) cho thấy phần lớn con số này
+> đến từ thiên lệch của tập ClaMP chứ không phải năng lực phát hiện — xem
+> [04 §8](04-cai-tien-3-machine-learning.md).
 
-### Tầng động (bootstrap mô phỏng — **không dùng làm kết quả báo cáo**)
+### Tầng động (dữ liệu thật — MalBehavD-V1, 2.570 mẫu Cuckoo)
 
 | Chỉ số | Giá trị |
 |---|---|
-| Accuracy | 0.9367 |
-| F1 (mã độc) | 0.9373 |
-| ROC-AUC | 0.9386 |
+| Accuracy | 0.9533 |
+| F1 (mã độc) | 0.9529 |
+| ROC-AUC | 0.9789 |
+| Hiệu chỉnh được chọn | `none` (GradientBoosting vốn đã khá chuẩn) |
+
+> Bản trước dùng dữ liệu mô phỏng cho tầng này. Đã thay bằng dữ liệu thật;
+> metadata của mô hình ghi `synthetic: false`.
+
+### Đối chiếu với hệ thống cũ
+
+Trên chính mẫu và kết quả VirusTotal của đồ án cũ: hệ thống cũ bắt đúng 1/3,
+hệ thống mới 3/3. Chi tiết và ba lỗi của hệ thống cũ mà phép đối chiếu phơi
+ra: [07](07-doi-chieu-cu-moi.md).
 
 Xem phần "đọc con số một cách trung thực" trong [04](04-cai-tien-3-machine-learning.md) §4.3 và §5.3.
 
@@ -299,8 +309,10 @@ Xem phần "đọc con số một cách trung thực" trong [04](04-cai-tien-3-m
 ```bash
 make install-dev
 make dataset && make train-all
-make test            # 296 test (~80 giây)
+make test            # 335 test (~90 giây)
 make test-e2e        # chỉ 39 test đầu-cuối
 make coverage        # báo cáo HTML trong htmlcov/
 make adversarial     # đo độ bền trước kỹ thuật né tránh
+make ablation        # bao nhiêu phần của điểm số là thiên lệch tập dữ liệu
+make benchmark       # đối chiếu hệ thống cũ vs mới
 ```

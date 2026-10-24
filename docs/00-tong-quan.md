@@ -68,3 +68,4 @@ Cách chuyển: sửa một dòng trong `.env` rồi khởi động lại `mitmd
 | [04 — Cải tiến 3: Machine Learning](04-cai-tien-3-machine-learning.md) | Đặt ML ở đâu và tại sao, đặc trưng, huấn luyện, kết quả |
 | [05 — Triển khai](05-trien-khai.md) | Cài đặt trên lab, cấu hình, chạy thử |
 | [06 — Kiểm thử & kết quả](06-kiem-thu-va-ket-qua.md) | Chiến lược test, số liệu, lỗi do e2e và agent rà soát phát hiện |
+| [07 — Đối chiếu cũ/mới](07-doi-chieu-cu-moi.md) | Chạy luật cũ và hệ thống mới trên chính mẫu của đồ án cũ |

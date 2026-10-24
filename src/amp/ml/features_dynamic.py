@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Mapping, Sequence
 
+from amp.behaviour import extract_behaviour_markers
 from amp.models import SandboxReport
 from amp.ml.schema import DYNAMIC_FEATURES
 
@@ -49,28 +50,17 @@ API_NAME_HINTS = (
                 "getusername", "loadlibrary", "getprocaddress")),
 )
 
-INJECTION_APIS = frozenset({
-    "writeprocessmemory", "ntwritevirtualmemory", "createremotethread",
-    "ntcreatethreadex", "ntmapviewofsection", "setwindowshookexa",
-    "setwindowshookexw", "queueuserapc", "ntunmapviewofsection",
-    "virtualallocex", "ntallocatevirtualmemory", "ntresumethread",
-})
-
-PERSISTENCE_MARKERS = (
-    "currentversion\\run",
-    "currentversion\\runonce",
-    "currentversion\\policies\\explorer\\run",
-    "currentcontrolset\\services",
-    "\\startup\\",
-    "schedule\\taskcache",
-    "winlogon\\shell",
-)
-
-CREDENTIAL_MARKERS = (
-    "login data", "cookies", "web data", "key3.db", "key4.db", "logins.json",
-    "wallet.dat", "\\credentials", "signons.sqlite", "formhistory.sqlite",
-)
-
+#: Chi giu cac API thuc su thao tac LEN TIEN TRINH KHAC.
+#:
+#: Danh sach dau tien cua file nay rong hon nhieu (co ca
+#: ``NtAllocateVirtualMemory``, ``NtResumeThread``, ``NtMapViewOfSection``).
+#: Do tren 2.570 mau Cuckoo that cua tap MalBehavD-V1 thi danh sach rong do
+#: kich hoat tren **89.4% mau lanh tinh** va 89.9% mau doc hai - tuc la khong
+#: phan biet duoc gi, vi moi tien trinh binh thuong deu cap phat bo nho va
+#: tao luong. Danh sach duoi day do duoc 4.0% / 13.5%, ty le 3.4 lan.
+#:
+#: Dau hieu nay co y DO BAO PHU THAP: no la mot dau hieu, khong phai mot bo
+#: phan loai. Khi no kich hoat thi phai co y nghia.
 ANTIVM_SIGNATURE_MARKERS = ("antivm", "antisandbox", "antidbg", "checks_debugger", "stealth")
 PACKER_SIGNATURE_MARKERS = ("packer", "peid", "obfuscat", "entropy")
 
@@ -214,26 +204,6 @@ def _signature_features(report: SandboxReport) -> dict[str, float]:
     }
 
 
-def _behaviour_markers(summary: Mapping[str, Any], distinct_apis: set[str]) -> dict[str, float]:
-    regkeys = " ".join(
-        str(k).lower() for k in _sequence(summary.get("regkey_written"))
-    )
-    files_touched = " ".join(
-        str(k).lower()
-        for key in ("file_opened", "file_read", "file_created")
-        for k in _sequence(summary.get(key))
-    )
-    return {
-        "has_injection_api": float(bool(distinct_apis & INJECTION_APIS)),
-        "has_persistence_regkey": float(
-            any(marker in regkeys for marker in PERSISTENCE_MARKERS)
-        ),
-        "has_credential_access": float(
-            any(marker in files_touched for marker in CREDENTIAL_MARKERS)
-        ),
-    }
-
-
 def extract_dynamic_features(report: SandboxReport) -> dict[str, float]:
     """Chuyen mot bao cao sandbox thanh vector dac trung hanh vi."""
     raw = report.raw
@@ -265,7 +235,7 @@ def extract_dynamic_features(report: SandboxReport) -> dict[str, float]:
     features.update(_signature_features(report))
     features.update(_network_features(network))
     features.update(_dropped_features(raw))
-    features.update(_behaviour_markers(summary, distinct_apis))
+    features.update(extract_behaviour_markers(summary, distinct_apis))
     for category in API_CATEGORIES:
         features[f"api_ratio_{category}"] = per_category[category] / denominator
 
@@ -274,3 +244,81 @@ def extract_dynamic_features(report: SandboxReport) -> dict[str, float]:
 
 def dynamic_features_to_vector(features: Mapping[str, float]) -> list[float]:
     return [float(features.get(name, 0.0)) for name in DYNAMIC_FEATURES]
+
+
+# --------------------------------------------------------------------------
+# Dac trung theo TEN API cu the
+# --------------------------------------------------------------------------
+#: Dac trung DEM so lan goi mot API. Phu thuoc do dai bao cao.
+API_FEATURE_PREFIX = "api:"
+
+#: Dac trung CO/KHONG goi mot API. Bat bien theo do dai bao cao, nen dung
+#: duoc khi tap huan luyen va bao cao that co do dai rat khac nhau.
+API_PRESENCE_PREFIX = "has_api:"
+
+
+def extract_api_counts(report: SandboxReport) -> dict[str, int]:
+    """Dem so lan goi tung API trong bao cao (ten API viet thuong).
+
+    Uu tien duyet chi tiet tung call; neu bao cao chi co ``apistats`` thi lay
+    tu do. Hai nguon nay CAPE va Cuckoo deu xuat.
+    """
+    behavior = _mapping(report.raw.get("behavior"))
+    counts: dict[str, int] = {}
+
+    for call in _iter_calls(behavior):
+        api = str(call.get("api", "")).lower()
+        if api:
+            counts[api] = counts.get(api, 0) + 1
+
+    if not counts:
+        for _pid, stats in _mapping(behavior.get("apistats")).items():
+            for api, count in _mapping(stats).items():
+                try:
+                    counts[str(api).lower()] = counts.get(str(api).lower(), 0) + int(count)
+                except (TypeError, ValueError):
+                    continue
+    return counts
+
+
+def report_from_api_sequence(sequence: Sequence[str]) -> SandboxReport:
+    """Dung mot bao cao toi thieu tu chuoi ten API.
+
+    Dung luc HUAN LUYEN tren cac tap du lieu chi co chuoi API (vi du
+    MalBehavD-V1). Nho di qua dung ``SandboxReport`` nhu luc chay that, dac
+    trung duoc tinh bang **cung mot doan ma** o ca hai phia - cach chac chan
+    nhat de khong bi lech train/serve.
+    """
+    return SandboxReport(
+        backend="dataset",
+        task_id=0,
+        raw={"behavior": {"processes": [{"calls": [{"api": name} for name in sequence]}]}},
+    )
+
+
+def build_vector(
+    report: SandboxReport, feature_names: Sequence[str]
+) -> list[float]:
+    """Dung vector dac trung theo DUNG danh sach ten ma mo hinh da hoc.
+
+    ``feature_names`` co the tron hai loai: ten trong ``DYNAMIC_FEATURES`` va
+    ten dang ``api:<ten_api>``. Mo hinh quyet dinh no can gi, khong phai schema
+    cung quyet dinh - nho vay doi tap huan luyen khong phai sua ma nguon.
+    """
+    summary = extract_dynamic_features(report)
+    api_counts: dict[str, int] | None = None
+    vector: list[float] = []
+    for name in feature_names:
+        if name.startswith(API_PRESENCE_PREFIX):
+            if api_counts is None:
+                api_counts = extract_api_counts(report)
+            vector.append(
+                1.0 if name[len(API_PRESENCE_PREFIX):] in api_counts else 0.0
+            )
+        elif name.startswith(API_FEATURE_PREFIX):
+            if api_counts is None:
+                api_counts = extract_api_counts(report)
+            vector.append(float(api_counts.get(name[len(API_FEATURE_PREFIX):], 0)))
+        else:
+            vector.append(float(summary.get(name, 0.0)))
+    return vector

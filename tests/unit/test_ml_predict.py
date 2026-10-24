@@ -89,3 +89,44 @@ def test_dynamic_predictor_separates_clean_from_malicious() -> None:
     malicious = normalise_cuckoo_report(2, json.loads(FIXTURE.read_text()))
     clean = SandboxReport("cape", 3, score=0.0)
     assert predictor.predict(malicious).probability > predictor.predict(clean).probability
+
+
+@pytest.mark.skipif(not DYNAMIC_MODEL.is_file(), reason="chua huan luyen mo hinh dong")
+def test_dynamic_predictor_refuses_a_report_without_api_calls() -> None:
+    """Hoi quy: bao cao rong tung duoc cham diem CAO HON ca mot trojan that.
+
+    Vector toan 0 la vung mo hinh chua bao gio thay luc huan luyen; ngoai suy
+    o do cho ra con so vo nghia. Dung cach la tu choi cham diem.
+    """
+    card = DynamicPredictor(DYNAMIC_MODEL).predict(SandboxReport("cape", 1))
+    assert card.enabled is False
+    assert card.label == "not_applicable"
+
+
+@pytest.mark.skipif(not DYNAMIC_MODEL.is_file(), reason="chua huan luyen mo hinh dong")
+def test_dynamic_model_uses_scale_invariant_features() -> None:
+    """Dac trung phai bat bien theo do dai bao cao.
+
+    Tap huan luyen cat o 175 loi goi API, bao cao CAPE that co hang chuc
+    nghin. Neu mo hinh hoc tren so dem tho thi hai ben lech thang hoan toan.
+    """
+    from amp.ml.model_store import load_bundle
+
+    names = load_bundle(DYNAMIC_MODEL).feature_names
+    assert "n_api_calls" not in names
+    assert "n_api_distinct" not in names
+    assert all(
+        name.startswith(("api_ratio_", "has_api:", "has_"))
+        for name in names
+    ), [n for n in names if not n.startswith(("api_ratio_", "has_api:", "has_"))][:5]
+
+
+@pytest.mark.skipif(not DYNAMIC_MODEL.is_file(), reason="chua huan luyen mo hinh dong")
+def test_dynamic_model_was_trained_on_real_data() -> None:
+    """Mo hinh di kem repo phai la mo hinh huan luyen tren du lieu THAT."""
+    from amp.ml.model_store import load_bundle
+
+    metadata = load_bundle(DYNAMIC_MODEL).metadata
+    assert metadata["synthetic"] is False
+    assert "MalBehavD" in metadata["source"]
+    assert metadata["dataset_rows"] >= 2000

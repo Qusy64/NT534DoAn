@@ -6,17 +6,34 @@ Giu dung tinh than cua ham ``analyze_report()`` trong ban goc:
     co signature severity > 1                    ->  canh bao
     con lai                                      ->  sach
 
-va bo sung hai tin hieu ma CAPEv2 cung cap them (diem malscore, va viec CAPE
-boc tach duoc cau hinh C2 / ten ho ma doc) - nhung van hoan toan la luat tay,
-khong co mo hinh hoc may nao o day.
+va bo sung:
+
+* hai tin hieu CAPEv2 cung cap them (malscore, cau hinh C2 / ten ho ma doc),
+* **ba dau hieu hanh vi** doc thang tu ``behavior.summary`` cua bao cao.
+
+Ly do them nhom thu ba: mau ``a205b3000e...`` trong chinh demo cua nhom bi
+Cuckoo cham **0.0 diem** (khong signature nao kich hoat) nhung VirusTotal xac
+nhan 52/74 engine bao doc hai. Mo bao cao ra thi bang chung nam ngay truoc mat:
+no ghi khoa Run\\MicrosoftStartupData trong Registry va cham 402 duong
+dan trong kho du lieu Chrome/Edge. Bo cham diem theo signature bo lot, nhung
+du lieu tho thi co day du.
+
+Day van hoan toan la luat tay, khong co mo hinh hoc may nao o day.
 """
 
 from __future__ import annotations
 
 from typing import Sequence
 
+from amp.behaviour import extract_behaviour_markers
+
 from amp.models import Decision, FileArtifact, IntelVerdict, SandboxReport, ScoreCard, Stage
 from amp.verdict.base import FinalVerdict
+
+#: Mot dau hieu hanh vi don le thi YEU - trinh cai dat hop phap cung ghi khoa
+#: Run, va chinh trinh duyet cung doc thu muc du lieu cua no. Chi khi NHIEU
+#: dau hieu xuat hien cung luc moi ket luan doc hai. Nguong nay co y dat o 2.
+BEHAVIOUR_MARKERS_FOR_MALICIOUS = 2
 
 HIGH_SEVERITY = 3
 MEDIUM_SEVERITY = 2
@@ -85,6 +102,26 @@ class RuleBasedEngine:
         if report.ttps:
             reasons.append("MITRE ATT&CK: " + ", ".join(report.ttps[:5]) + ".")
 
+        # --- dau hieu hanh vi doc thang tu behavior.summary ---
+        behaviour = _behaviour_of(report)
+        markers: list[str] = []
+        if behaviour["has_persistence_regkey"]:
+            markers.append(
+                "ghi khoa Registry tu khoi dong cung Windows (MITRE T1547.001)"
+            )
+        if behaviour["has_credential_access"]:
+            markers.append(
+                "doc kho mat khau / cookie cua trinh duyet (MITRE T1555.003)"
+            )
+        if behaviour["has_injection_api"]:
+            markers.append("goi API tiem ma vao tien trinh khac (MITRE T1055)")
+
+        if len(markers) >= BEHAVIOUR_MARKERS_FOR_MALICIOUS:
+            malicious = True
+            reasons.append("Hanh vi: " + "; ".join(markers) + ".")
+        elif markers:
+            reasons.append("Hanh vi dang ngo: " + markers[0] + ".")
+
         if malicious:
             label, probability = "malicious", 1.0
         elif reasons:
@@ -128,3 +165,26 @@ class RuleBasedEngine:
         if worst.label == "suspicious":
             return FinalVerdict(Decision.WARN, 0.5, "Co dau hieu dang ngo.", worst.stage)
         return FinalVerdict(Decision.ALLOW, 0.0, "Khong phat hien dau hieu doc hai.", worst.stage)
+
+
+def _behaviour_of(report: SandboxReport) -> dict[str, float]:
+    """Rut ba dau hieu hanh vi tu bao cao, khong dung den goi ``amp.ml``.
+
+    Ban "do an thuc hanh" (AMP_ML_ENABLED=0) phai chay duoc tren may khong cai
+    scikit-learn, nen bo luat tuyet doi khong duoc cham vao ``amp.ml``. Logic
+    doc dau hieu nam o ``amp.behaviour`` - mot module trung lap.
+    """
+    raw = report.raw
+    behavior = raw.get("behavior") if isinstance(raw.get("behavior"), dict) else {}
+    summary = behavior.get("summary") if isinstance(behavior.get("summary"), dict) else {}
+    apis: set[str] = set()
+    for process in behavior.get("processes") or []:
+        if not isinstance(process, dict):
+            continue
+        for call in process.get("calls") or []:
+            if isinstance(call, dict) and call.get("api"):
+                apis.add(str(call["api"]).lower())
+    for _pid, stats in (behavior.get("apistats") or {}).items():
+        if isinstance(stats, dict):
+            apis.update(str(api).lower() for api in stats)
+    return extract_behaviour_markers(summary, apis)

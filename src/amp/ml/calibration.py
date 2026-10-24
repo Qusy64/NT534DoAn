@@ -24,6 +24,12 @@ from typing import Sequence
 #: Cac muc ty le bao dong gia (false positive rate) thuong dung cho gateway.
 DEFAULT_TARGET_FPRS = (0.001, 0.005, 0.01, 0.05)
 
+#: So fold dung de chon phuong phap hieu chinh.
+CALIBRATION_SELECTION_FOLDS = 5
+
+#: Muc AUC toi da duoc phep danh doi de lay xac suat chuan hon.
+MAX_AUC_SACRIFICE = 0.002
+
 
 @dataclass(frozen=True, slots=True)
 class ThresholdChoice:
@@ -114,8 +120,81 @@ def expected_calibration_error(
     )
 
 
+def choose_calibration(model, x_calib, y_calib, random_state: int = 42) -> str:
+    """Chon phuong phap hieu chinh bang DO DAC chu khong bang gia dinh.
+
+    Ba lua chon duoc can nhac: ``isotonic``, ``sigmoid``, va ``none``
+    (khong hieu chinh). Phai co ``none`` trong danh sach vi cau hoi dung la
+    "CO NEN hieu chinh khong, va neu co thi kieu gi" - mot so mo hinh (nhu
+    gradient boosting) von da kha chuan, hieu chinh them chi lam tang phuong
+    sai.
+
+    Isotonic manh hon nhung de qua khop khi tap hieu chinh nho; sigmoid
+    (Platt) on dinh hon. Khong the biet truoc cai nao hop, nen ta do:
+    k-fold ngay tren tap hieu chinh, khop o k-1 phan va do ECE o phan con lai,
+    lay trung binh. Tap kiem thu khong bi dung den nen khong ro ri ket qua.
+
+    Dung k-fold chu khong phai mot lan chia doi vi tap hieu chinh thuong chi
+    vai tram mau - mot lan chia cho ket qua qua nhieu de tin.
+    """
+    import numpy as np
+    from sklearn.model_selection import StratifiedKFold
+
+    x = np.asarray(x_calib)
+    y = np.asarray(y_calib)
+    smallest_class = int(min((y == 0).sum(), (y == 1).sum()))
+    folds = min(CALIBRATION_SELECTION_FOLDS, smallest_class)
+    if folds < 2:
+        return "sigmoid"
+
+    splitter = StratifiedKFold(n_splits=folds, shuffle=True, random_state=random_state)
+    from sklearn.metrics import roc_auc_score
+
+    ece: dict[str, list[float]] = {"isotonic": [], "sigmoid": [], "none": []}
+    auc: dict[str, list[float]] = {"isotonic": [], "sigmoid": [], "none": []}
+    for fit_index, pick_index in splitter.split(x, y):
+        for method in list(ece):
+            try:
+                if method == "none":
+                    probabilities = model.predict_proba(x[pick_index])[:, 1]
+                else:
+                    probabilities = calibrate(
+                        model, x[fit_index], y[fit_index], method=method
+                    ).predict_proba(x[pick_index])[:, 1]
+                ece[method].append(
+                    expected_calibration_error(y[pick_index], probabilities)
+                )
+                auc[method].append(roc_auc_score(y[pick_index], probabilities))
+            except Exception:  # pragma: no cover - mot phuong phap khong khop duoc
+                continue
+
+    mean_ece = {m: sum(v) / len(v) for m, v in ece.items() if v}
+    mean_auc = {m: sum(v) / len(v) for m, v in auc.items() if v}
+    if not mean_ece:
+        return "sigmoid"
+
+    # Hieu chinh KHONG duoc tra gia bang kha nang phan biet. Isotonic tren tap
+    # hieu chinh nho sinh ham bac thang tho, nhieu mau rat khac nhau bi dua ve
+    # cung mot gia tri - ECE co the dep hon nhung mo hinh mat do phan giai.
+    # Vi vay loai bo truoc nhung phuong phap lam tut AUC qua nguong cho phep.
+    baseline_auc = mean_auc.get("none", max(mean_auc.values(), default=0.0))
+    eligible = {
+        m: value
+        for m, value in mean_ece.items()
+        if mean_auc.get(m, 0.0) >= baseline_auc - MAX_AUC_SACRIFICE
+    }
+    return min(eligible or mean_ece, key=(eligible or mean_ece).get)
+
+
 def calibrate(model, x_calib, y_calib, method: str = "isotonic"):
-    """Boc mo hinh da huan luyen bang mot tang hieu chinh xac suat.
+    """Hieu chinh xac suat. ``method="none"`` tra ve nguyen mo hinh goc."""
+    if method == "none":
+        return model
+    return _calibrate_with(model, x_calib, y_calib, method)
+
+
+def _calibrate_with(model, x_calib, y_calib, method: str):
+    """Boc mo hinh bang CalibratedClassifierCV.
 
     Mo hinh goc KHONG duoc huan luyen lai; tang hieu chinh chi hoc anh xa tu
     diem tho sang xac suat, tren mot tap hieu chinh rieng biet.
