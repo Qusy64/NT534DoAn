@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import socket
+import subprocess
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -61,9 +62,11 @@ class _ThreadedServer:
         self._server.shutdown()
         self._server.server_close()
 
+    _scheme = "http"
+
     @property
     def url(self) -> str:
-        return f"http://127.0.0.1:{self.port}"
+        return f"{self._scheme}://127.0.0.1:{self.port}"
 
 
 def make_origin_server(files: dict[str, tuple[bytes, str]]) -> _ThreadedServer:
@@ -87,6 +90,101 @@ def make_origin_server(files: dict[str, tuple[bytes, str]]) -> _ThreadedServer:
             )
             self.end_headers()
             self.wfile.write(body)
+
+    return _ThreadedServer(Handler)
+
+
+def make_tls_origin_server(
+    files: dict[str, tuple[bytes, str]], workdir: Path
+) -> tuple["_ThreadedServer", Path]:
+    """Nhu ``make_origin_server`` nhung chay HTTPS voi chung chi tu ky.
+
+    Dung de kiem thu che do thuc te: mitmproxy phai boc lop TLS ra moi quet
+    duoc file. Tra ve (server, duong dan chung chi CA cua server).
+    """
+    import ssl
+
+    cert = workdir / "origin-cert.pem"
+    key = workdir / "origin-key.pem"
+    subprocess.run(
+        [
+            "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+            "-keyout", str(key), "-out", str(cert), "-days", "2",
+            "-subj", "/CN=origin.test",
+            "-addext", "subjectAltName=DNS:origin.test,IP:127.0.0.1",
+        ],
+        check=True, capture_output=True,
+    )
+    server = make_origin_server(files)
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certfile=str(cert), keyfile=str(key))
+    server._server.socket = context.wrap_socket(server._server.socket, server_side=True)
+    server._scheme = "https"
+    return server, cert
+
+
+def make_virustotal_server(known_bad: set[str]) -> _ThreadedServer:
+    """VirusTotal gia lap: tra ve so engine bao doc hai theo SHA256."""
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):  # noqa: N802
+            digest = self.path.rstrip("/").rsplit("/", 1)[-1]
+            if digest not in known_bad:
+                self.send_error(404)
+                return
+            body = json.dumps({
+                "data": {"attributes": {"last_analysis_stats": {
+                    "malicious": 48, "suspicious": 2, "undetected": 12, "harmless": 0,
+                }}}
+            }).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    return _ThreadedServer(Handler)
+
+
+def make_slow_cape_server(state: dict, pending_rounds: int = 2) -> _ThreadedServer:
+    """CAPEv2 gia lap tra ve pending/running vai lan truoc khi bao reported.
+
+    Dung de kiem thu vong lap cho cua client - nhanh ma CAPE "tra loi ngay"
+    khong bao gio cham toi.
+    """
+    state.setdefault("status_calls", 0)
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _json(self, payload, status=200):
+            body = json.dumps(payload).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):  # noqa: N802
+            length = int(self.headers.get("Content-Length", 0))
+            self.rfile.read(length)
+            self._json({"error": False, "data": {"task_ids": [1]}})
+
+        def do_GET(self):  # noqa: N802
+            if self.path.startswith("/apiv2/tasks/status/"):
+                state["status_calls"] += 1
+                phase = ("pending", "running")[min(state["status_calls"], 2) - 1] \
+                    if state["status_calls"] <= pending_rounds else "reported"
+                self._json({"error": False, "data": phase})
+                return
+            if self.path.startswith("/apiv2/tasks/get/report/"):
+                self._json(CLEAN_REPORT)
+                return
+            self.send_error(404)
 
     return _ThreadedServer(Handler)
 

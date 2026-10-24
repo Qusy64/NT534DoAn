@@ -26,6 +26,19 @@ chứng minh điều đó.
 
 ---
 
+## Triển khai CAPEv2
+
+```bash
+make cape-preflight   # máy có đủ điều kiện không (CPU ảo hoá, RAM, đĩa)
+make cape-fetch       # tải script cài đặt chính thức về để ĐỌC rồi tự chạy
+make cape-verify      # CAPE đã chạy chưa, AMP nối được chưa
+make cape-doctor      # chẩn đoán khi không kết nối được
+```
+
+Không có lệnh `install` tự động: bước cài chính là chạy script của bên thứ ba
+với quyền root, và việc tạo máy ảo Windows bắt buộc phải làm tay (chọn ảnh,
+cấu hình mạng, chụp snapshot sạch). Chi tiết: [docs/05](docs/05-trien-khai.md).
+
 ## Cài đặt nhanh
 
 ```bash
@@ -74,9 +87,10 @@ python -m amp.cli scan mau.exe --json
 ## Kiểm thử
 
 ```bash
-make test        # 250 test
+make test        # 296 test
 make test-e2e    # chỉ test đầu-cuối (mitmdump thật + HTTP thật)
 make coverage    # 88%
+make adversarial # đo độ bền của mô hình trước kỹ thuật né tránh
 ```
 
 ---
@@ -103,9 +117,13 @@ Các bước trong `[ ]` chỉ chạy khi `AMP_ML_ENABLED=1`.
 
 ## Kết quả mô hình tĩnh (tập ClaMP, dữ liệu thật)
 
-| Accuracy | Precision | Recall | F1 | ROC-AUC | CV 5-fold |
-|---|---|---|---|---|---|
-| 0.9914 | 0.9872 | 0.9963 | 0.9918 | 0.9996 | 0.9900 ± 0.0029 |
+| Accuracy | ROC-AUC | ECE trước → sau hiệu chỉnh | Ngưỡng tại FPR 1% |
+|---|---|---|---|
+| 0.9894 | 0.9988 | 0.0357 → **0.0028** | 0.875 (FPR thật 0.40%, bắt 98.71%) |
+
+Ngưỡng **không đặt tay**: suy ngược từ ràng buộc "được phép chặn nhầm bao nhiêu
+phần trăm file lành tính". `make train-static` in thẳng khuyến nghị đặt
+`AMP_ML_BLOCK_THRESHOLD` bao nhiêu.
 
 > ClaMP là tập học thuật đã cũ và tương đối dễ — con số này chứng minh pipeline
 > chạy đúng, **không** có nghĩa đạt 99% trên mã độc ngoài thực tế.
@@ -135,7 +153,7 @@ cần thu hồi, cấp lại. Xem [docs/06](docs/06-kiem-thu-va-ket-qua.md) §5.
 
 ```
 src/amp/        mã nguồn (archive · intel · sandbox · ml · verdict · proxy)
-tests/          unit (210) · integration (22) · e2e (18)
+tests/          unit (230) · integration (27) · e2e (39)
 docs/           tài liệu cho báo cáo
 legacy/         mã nguồn + dữ liệu gốc của đồ án, để đối chiếu
 models/         mô hình đã huấn luyện (.joblib)

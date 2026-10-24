@@ -75,12 +75,16 @@ def _session_id(html: str) -> str:
 class Gateway:
     """Boc tien trinh mitmdump that."""
 
-    def __init__(self, env: dict[str, str], workdir: Path) -> None:
+    def __init__(
+        self, env: dict[str, str], workdir: Path, extra_args: list[str] | None = None
+    ) -> None:
         self.port = free_port()
         self.log = workdir / "mitmdump.log"
+        self.confdir = workdir / "mitmconf"
         self._handle = subprocess.Popen(
             [MITMDUMP, "-s", str(ENTRY), "--listen-host", "127.0.0.1",
-             "--listen-port", str(self.port)],
+             "--listen-port", str(self.port),
+             "--set", f"confdir={self.confdir}"] + (extra_args or []),
             env={**os.environ, **env, "PYTHONPATH": str(SRC)},
             stdout=self.log.open("w"), stderr=subprocess.STDOUT,
             cwd=str(REPO), start_new_session=True,

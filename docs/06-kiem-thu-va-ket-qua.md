@@ -4,10 +4,10 @@
 
 | Tầng | Số test | Chạy cái gì thật | Lệnh |
 |---|---|---|---|
-| **Unit** | 210 | Logic từng module, file nén thật do `zip`/`7z` tạo ra, báo cáo Cuckoo thật của đồ án | `make test-unit` |
-| **Tích hợp** | 22 | Toàn bộ pipeline với sandbox/threat-intel giả lập trong tiến trình | `make test-unit` |
-| **Đầu-cuối (e2e)** | 18 | **Tiến trình `mitmdump` thật**, HTTP thật, server CAPEv2 giả lập **nói đúng REST API thật** | `make test-e2e` |
-| **Tổng** | **250** | | `make test` |
+| **Unit** | 230 | Logic từng module, file nén thật do `zip`/`7z` tạo ra, báo cáo Cuckoo thật của đồ án | `make test-unit` |
+| **Tích hợp** | 27 | Toàn bộ pipeline với sandbox/threat-intel giả lập trong tiến trình | `make test-unit` |
+| **Đầu-cuối (e2e)** | 39 | **Tiến trình `mitmdump` thật**, HTTP thật, server CAPEv2 giả lập **nói đúng REST API thật** | `make test-e2e` |
+| **Tổng** | **296** | | `make test` |
 
 Độ bao phủ: **88%** (yêu cầu tối thiểu 80%).
 
@@ -46,11 +46,41 @@ cùng một mẫu — một bật ML, một tắt — và kiểm tra rằng ch�
 dòng "ML tĩnh (PE header): xác suất mã độc ...". Đây là bằng chứng công tắc ML
 hoạt động ở mức hệ thống, không chỉ ở mức hàm.
 
-## 3. Hai lỗi do e2e phát hiện mà unit test bỏ sót
+## 3. Rà soát lại chính bộ e2e — nó đã đủ chưa?
+
+Bộ e2e đầu tiên (18 test) **chưa đủ**. Rà soát lại cho thấy nó mới phủ đường đi
+"đẹp": HTTP thường, định dạng ZIP, CAPE trả lời ngay lập tức, một người tải một
+file. Mười một nhánh quan trọng chưa được chạm tới:
+
+| Nhánh chưa phủ | Vì sao nguy hiểm nếu bỏ qua |
+|---|---|
+| **HTTPS** | Thực tế gần như mọi lượt tải đều qua TLS. Nếu khâu bóc TLS hỏng thì cả hệ thống vô dụng mà mọi test HTTP vẫn xanh |
+| File vượt ngưỡng quét | Chính là lỗ hổng CRITICAL ở §4.2 — unit test bắt được, e2e thì không |
+| Zip lồng zip | Payload thật không được bóc ra quét |
+| Định dạng 7z | Chỉ ZIP được kiểm, 7z có đường mã lỗi riêng |
+| CAPE trả lời chậm | Vòng lặp chờ chưa bao giờ được chạy thật |
+| CAPE chết hẳn | Phát hiện ra hệ thống **fail-open** — xem §4.3 |
+| Nhiều người tải cùng lúc | Hệ thống cũ hỏng đúng ở đây (`report_id` toàn cục) |
+| Đoán mật khẩu song song | Chính là lỗi race ở §5.4 |
+| Phiên hết hạn | TTL chưa bao giờ được kiểm trên tiến trình thật |
+| Threat intel (MISP/VT) | Chưa có server giả lập nào |
+| Dọn kho cách ly | File độc có thể nằm lại trên đĩa sau khi chặn |
+
+Đã bổ sung **21 test e2e** cho đúng 11 nhánh đó, chia thành ba nhóm:
+
+| File | Nội dung |
+|---|---|
+| `test_e2e_https.py` | Toàn bộ luồng qua TLS: mitmproxy tự sinh CA, client tin CA đó, origin dùng chứng chỉ tự ký. Kiểm cả luồng hỏi mật khẩu qua HTTPS |
+| `test_e2e_hardening.py` | File quá lớn, zip lồng zip (2 và 4 lớp), 7z có mật khẩu, VirusTotal trúng IOC, phiên hết hạn, 6 lượt tải song song, 8 lượt đoán mật khẩu song song, dọn kho cách ly |
+| `test_e2e_sandbox_states.py` | CAPE chậm (pending → running → reported), CAPE chết hẳn, kiểm tra không busy-loop |
+
+Sau khi bổ sung: **39 test e2e**.
+
+## 4. Lỗi do e2e phát hiện mà unit test bỏ sót
 
 Đây là lý do phải có tầng e2e. Cả hai lỗi đều không thể lộ ra khi dùng mock.
 
-### Lỗi 1 — addon tự quét lại phản hồi của chính nó (nghiêm trọng)
+### 4.1 Addon tự quét lại phản hồi của chính nó (nghiêm trọng)
 
 **Triệu chứng:** nhập đúng mật khẩu, nội dung bên trong sạch, nhưng người dùng
 nhận lại… **trang hỏi mật khẩu** thay vì file.
@@ -65,7 +95,7 @@ Một vòng lặp mà người dùng không bao giờ thoát ra được.
 `response()` thấy header này thì bỏ qua.
 Test hồi quy: `test_addon_does_not_rescan_its_own_response`.
 
-### Lỗi 2 — trang hỏi mật khẩu không hiện tên file
+### 4.2 Trang hỏi mật khẩu không hiện tên file
 
 **Triệu chứng:** trang luôn hiển thị chữ "file nen" thay vì tên file thật.
 
@@ -75,7 +105,25 @@ Test hồi quy: `test_addon_does_not_rescan_its_own_response`.
 **Sửa:** pipeline gắn `FileArtifact` mô tả gói nén đang bị giữ vào kết quả.
 Test hồi quy: `test_password_page_shows_the_real_filename`.
 
-## 4. Một vấn đề bảo mật phát hiện khi viết test biên
+### 4.3 Sandbox chết = mọi file lạ được cho qua (fail-open)
+
+Test `test_gateway_survives_a_dead_sandbox` ban đầu chỉ kiểm "gateway không
+sập". Nhưng khi xem kỹ nội dung trả về thì thấy: CAPE chết → không có bằng
+chứng nào → kết luận ALLOW → **file đi thẳng tới người dùng**. Kẻ tấn công chỉ
+cần làm sandbox bận hoặc chết là bypass toàn bộ hệ thống.
+
+**Sửa:** thêm chính sách `AMP_ON_SCAN_ERROR`:
+
+| Giá trị | Hành vi |
+|---|---|
+| `warn` (mặc định) | Hiện trang "hệ thống không quét được file này", người dùng tự quyết định |
+| `block` | Chặn hẳn — an toàn nhất nhưng chặn cả lưu lượng bình thường khi sandbox chết |
+| `allow` | Cho qua — **không khuyến nghị**, chỉ để đối chiếu với hành vi của hệ thống cũ |
+
+Cấu hình sai chính tả thì lui về `warn`, **không** lui về `allow`. Chính sách
+này không bao giờ ghi đè một phát hiện thật: threat intel trúng thì vẫn BLOCK.
+
+## 5. Một vấn đề bảo mật phát hiện khi viết test biên
 
 Gói nén **không lấy ra được file nào** (gói hỏng, hoặc định dạng/biến thể mà thư
 viện của ta không đọc được nhưng máy nạn nhân vẫn mở được) trước đây rơi vào
@@ -87,13 +135,13 @@ thương mại: trả về **WARN** kèm lý do "không đọc được nội du
 không thể quét", thay vì ALLOW.
 Test: `test_unreadable_archive_is_flagged_unscannable_not_allowed`.
 
-## 5. Rà soát bằng agent chuyên trách — 9 lỗi đã sửa
+## 6. Rà soát bằng agent chuyên trách — 9 lỗi đã sửa
 
 Sau khi code xong, mã nguồn được đưa qua hai agent rà soát độc lập
 (`security-reviewer` và `python-reviewer`). Dưới đây là những gì họ tìm ra và
 cách đã xử lý.
 
-### 5.1 CRITICAL — `zlib.error` không được bắt, gateway sập ngẫu nhiên
+### 6.1 CRITICAL — `zlib.error` không được bắt, gateway sập ngẫu nhiên
 
 ZipCrypto chỉ kiểm tra mật khẩu bằng **một byte**, nên khoảng **1/256** mật
 khẩu sai vẫn lọt qua bước kiểm tra. Dữ liệu giải ra khi đó là rác và tầng
@@ -113,7 +161,7 @@ Test hồi quy dùng fixture cố định `tests/fixtures/zipcrypto_collision.zi
 mật khẩu `wrong312` — cặp này luôn rơi đúng vào nhánh lỗi, nên test kiểm được
 **mỗi lần chạy** thay vì thỉnh thoảng mới chạm tới.
 
-### 5.2 CRITICAL — file quá lớn đi lọt mà không được quét (fail-open)
+### 6.2 CRITICAL — file quá lớn đi lọt mà không được quét (fail-open)
 
 Phản hồi lớn hơn 100 MB trước đây khiến `response()` `return` sớm, nghĩa là
 file **đi thẳng tới người dùng không qua bất kỳ bước quét nào**. Kẻ tấn công chỉ
@@ -124,7 +172,7 @@ cần độn file cho vượt ngưỡng là bypass toàn bộ hệ thống. Ngo�
 **Sửa:** vượt ngưỡng → trả trang "file quá lớn để quét" (chính sách
 *unscannable*), và `AMP_MAX_ARCHIVE_MB` nay thực sự điều khiển ngưỡng đó.
 
-### 5.3 HIGH — 7z/RAR không chặn dung lượng trong lúc giải nén
+### 6.3 HIGH — 7z/RAR không chặn dung lượng trong lúc giải nén
 
 Nhánh ZIP đếm từng chunk và dừng ngay khi vượt ngưỡng, nhưng 7z và RAR chỉ xem
 kích thước **khai báo trong header** rồi gọi `extractall()` một phát không kiểm
@@ -135,7 +183,7 @@ chừng). 7z — do `py7zr` không cho đọc theo luồng — kiểm tra dung l
 ngay sau khi giải nén và xoá sạch nếu vượt. Docstring đã sửa lại cho đúng phạm
 vi bảo vệ thay vì hứa quá.
 
-### 5.4 MEDIUM — đếm số lần nhập sai mật khẩu bị đua (race condition)
+### 6.4 MEDIUM — đếm số lần nhập sai mật khẩu bị đua (race condition)
 
 `record_attempt()` là đọc–sửa–ghi không khoá. Nhiều request `POST /amp/unlock`
 song song cùng một phiên đều đọc được cùng một giá trị cũ, nên bộ đếm chỉ tăng
@@ -144,7 +192,7 @@ song song cùng một phiên đều đọc được cùng một giá trị cũ, 
 **Sửa:** bọc đọc–sửa–ghi trong khoá file `fcntl.flock`.
 Test: 12 luồng cùng lúc → bộ đếm phải đúng bằng 12.
 
-### 5.5 MEDIUM — `AMP_MAX_NESTED_DEPTH` là cấu hình chết
+### 6.5 MEDIUM — `AMP_MAX_NESTED_DEPTH` là cấu hình chết
 
 Zip lồng trong zip trước đây được xử lý như một file nhị phân thường: payload
 thật bên trong **không hề được bóc ra để quét tĩnh/ML**. Đây là kỹ thuật làm mù
@@ -154,7 +202,7 @@ rất phổ biến.
 `AMP_MAX_NESTED_DEPTH` lớp. Gói lồng có mật khẩu riêng, hoặc lồng sâu quá giới
 hạn, bị xếp vào *unscannable* (WARN) thay vì cho qua im lặng.
 
-### 5.6 MEDIUM — mặc định không kiểm tra chứng chỉ TLS của MISP
+### 6.6 MEDIUM — mặc định không kiểm tra chứng chỉ TLS của MISP
 
 `misp_verify_cert` mặc định `False` trong mã nguồn → ai quên đặt biến môi
 trường sẽ chạy với TLS không xác thực, lộ khoá MISP và cho phép kẻ xen giữa
@@ -164,7 +212,7 @@ tiêm kết quả "sạch" giả.
 ký thì tắt một cách **có ý thức** bằng `AMP_MISP_VERIFY_CERT=0` trong `.env`,
 và addon in cảnh báo khi phát hiện cấu hình này.
 
-### 5.7 MEDIUM — mật khẩu người dùng đi qua HTTP không mã hoá tới sandbox
+### 6.7 MEDIUM — mật khẩu người dùng đi qua HTTP không mã hoá tới sandbox
 
 CAPE cần mật khẩu để giải nén trong máy ảo, nên mật khẩu bắt buộc phải truyền
 đi. Mặc định là loopback nên an toàn, nhưng không có gì ngăn người triển khai
@@ -173,12 +221,12 @@ trỏ `AMP_CAPE_URL` sang một máy khác qua `http://`.
 **Sửa:** addon in cảnh báo rõ ràng lúc khởi động nếu URL sandbox là HTTP và
 không phải loopback.
 
-### 5.8 MEDIUM — `poll_interval=0` làm vòng lặp quay 100% CPU
+### 6.8 MEDIUM — `poll_interval=0` làm vòng lặp quay 100% CPU
 
 `wait_for_report` chỉ `sleep` khi `poll_interval` khác 0, nên đặt 0 sẽ dội
 request liên tục vào REST API của CAPE. **Sửa:** kẹp sàn 1 giây.
 
-### 5.9 LOW — chuỗi lỗi nội bộ hiển thị cho người dùng
+### 6.9 LOW — chuỗi lỗi nội bộ hiển thị cho người dùng
 
 Thông báo ngoại lệ (có thể chứa đường dẫn nội bộ, chi tiết thư viện) được render
 thẳng vào trang trả về trình duyệt. **Sửa:** người dùng chỉ thấy thông báo
@@ -202,7 +250,7 @@ tuyệt đối khỏi mọi chuỗi lỗi có thể lọt ra ngoài.
 * **Quy tắc kiến trúc ML** — `amp.ml` chỉ được import trong hai nhánh trễ, cả
   hai đều nằm sau kiểm tra `settings.ml.enabled`.
 
-## 6. Khoá API bị lộ trong mã nguồn gốc — cần xử lý
+## 7. Khoá API bị lộ trong mã nguồn gốc — cần xử lý
 
 Quét bảo mật trên `legacy/` tìm thấy **hai khoá thật nằm cứng trong mã**:
 
@@ -221,16 +269,20 @@ từng tồn tại ở dạng rõ trong file nộp bài**, nên phải coi là �
 Hệ thống mới đọc toàn bộ khoá từ biến môi trường qua `Settings.from_env()` —
 không còn chỗ nào nhận giá trị mặc định là khoá thật.
 
-## 7. Kết quả mô hình
+## 8. Kết quả mô hình
 
 ### Tầng tĩnh (dữ liệu thật — ClaMP, 5.210 mẫu)
 
 | Chỉ số | Giá trị |
 |---|---|
-| Accuracy | 0.9914 |
-| Precision / Recall / F1 (mã độc) | 0.9872 / 0.9963 / 0.9918 |
-| ROC-AUC | 0.9996 |
-| CV 5-fold | 0.9900 ± 0.0029 |
+| Accuracy | 0.9894 |
+| ROC-AUC | 0.9988 |
+| ECE trước / sau hiệu chỉnh | 0.0357 → **0.0028** |
+| Ngưỡng tại FPR 1% | 0.875 (FPR thật 0.40%, bắt được 98.71%) |
+
+Số liệu thấp hơn lần đo đầu một chút vì dữ liệu nay chia ba phần
+(train/calib/test) thay vì hai — tập huấn luyện nhỏ đi, đổi lại xác suất đáng
+tin và ngưỡng có cơ sở.
 
 ### Tầng động (bootstrap mô phỏng — **không dùng làm kết quả báo cáo**)
 
@@ -242,11 +294,13 @@ không còn chỗ nào nhận giá trị mặc định là khoá thật.
 
 Xem phần "đọc con số một cách trung thực" trong [04](04-cai-tien-3-machine-learning.md) §4.3 và §5.3.
 
-## 8. Chạy lại toàn bộ
+## 9. Chạy lại toàn bộ
 
 ```bash
 make install-dev
 make dataset && make train-all
-make test            # 250 test
+make test            # 296 test (~80 giây)
+make test-e2e        # chỉ 39 test đầu-cuối
 make coverage        # báo cáo HTML trong htmlcov/
+make adversarial     # đo độ bền trước kỹ thuật né tránh
 ```

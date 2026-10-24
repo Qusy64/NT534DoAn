@@ -58,7 +58,30 @@ AMP_SESSION_TTL=900
 > Hai khoá API trong mã nguồn gốc (`legacy/`) đã bị che và **cần được thu hồi,
 > cấp lại** — xem [06](06-kiem-thu-va-ket-qua.md) §5.
 
-## 4. Huấn luyện mô hình (chỉ khi bật ML)
+## 4. Triển khai CAPEv2
+
+```bash
+make cape-preflight     # kiểm tra CPU ảo hoá, /dev/kvm, RAM, đĩa, Python
+make cape-fetch         # tải cape2.sh + kvm-qemu.sh chính thức về ~/cape-setup
+```
+
+`cape-fetch` **không chạy** hai script đó — nó in ra mã băm, đường dẫn và thứ
+tự lệnh để bạn đọc trước rồi tự chạy. Chạy mù một script root tải từ Internet
+là thói quen xấu, càng không nên có trong một đồ án về an toàn thông tin.
+
+Thứ tự cài (script sẽ in lại):
+
+1. `sudo ~/cape-setup/kvm-qemu.sh all $USER` — vá chuỗi định danh phần cứng ảo
+2. `sudo ~/cape-setup/cape2.sh base` — cài CAPEv2
+3. Tạo máy ảo Windows 10 + cài agent (**làm tay** — phải chọn ảnh, cấu hình
+   mạng, chụp snapshot sạch)
+4. `sudo systemctl enable --now cape cape-processor cape-web`
+5. Tạo API token cho AMP
+6. `make cape-verify` — kiểm tra REST API trả lời, có máy ảo, AMP nối được
+
+Hỏng ở đâu thì `make cape-doctor` (kiểm tra dịch vụ, cổng, tường lửa, log).
+
+## 5. Huấn luyện mô hình (chỉ khi bật ML)
 
 ```bash
 make dataset          # tải ClaMP về data/raw/
@@ -73,7 +96,7 @@ python scripts/label_reports_from_virustotal.py --reports-dir data/reports
 python -m amp.ml.train_dynamic --reports-dir data/reports --labels data/reports/labels.csv
 ```
 
-## 5. Chạy
+## 6. Chạy
 
 ```bash
 make run              # mitmdump -s src/amp/proxy/mitm_entry.py --listen-port 8080
@@ -96,7 +119,7 @@ echo "10.81.36.10 amp.local" | sudo tee -a /etc/hosts
 
 (Hoặc đổi `AMP_PROXY_UNLOCK_HOST` thành thẳng địa chỉ IP của gateway.)
 
-## 6. Kiểm tra nhanh không cần proxy
+## 7. Kiểm tra nhanh không cần proxy
 
 ```bash
 python -m amp.cli info                          # xem cấu hình & trạng thái model
@@ -105,7 +128,7 @@ python -m amp.cli scan goi.zip --password 'X'   # quét file nén có mật kh�
 python -m amp.cli scan mau.exe --json           # xuất JSON cho script khác
 ```
 
-## 7. Kịch bản demo đề xuất
+## 8. Kịch bản demo đề xuất
 
 | # | Thao tác trên Kali | Kết quả mong đợi |
 |---|---|---|
@@ -117,8 +140,10 @@ python -m amp.cli scan mau.exe --json           # xuất JSON cho script khác
 | 6 | Nhập đúng, bên trong sạch | Nhận lại đúng file gốc |
 | 7 | Nhập đúng, bên trong có mã độc | Trang 403 |
 | 8 | Đổi `AMP_ML_ENABLED=1`, chạy lại #3 | Trang kết quả có thêm dòng "ML tĩnh (PE header): xác suất mã độc ..." |
+| 9 | Tắt dịch vụ CAPE rồi tải lại #3 | Trang "hệ thống không quét được file này" — **không** im lặng cho qua |
+| 10 | `make adversarial-real SAMPLES=~/mẫu` | Bảng điểm tụt theo từng thủ đoạn né tránh |
 
-## 8. Vận hành
+## 9. Vận hành
 
 ```bash
 # dọn phiên cách ly quá hạn (thêm vào cron mỗi 10 phút)

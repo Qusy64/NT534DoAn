@@ -5,8 +5,9 @@ PORT ?= 8080
 
 export PYTHONPATH := $(SRC)
 
-.PHONY: help install install-ml dataset train-static train-dynamic train-all \
-        run run-ml test test-unit test-e2e coverage info clean
+.PHONY: help install install-ml install-dev dataset train-static train-dynamic \
+        train-all adversarial adversarial-real cape-preflight cape-fetch \
+        cape-verify cape-doctor run run-ml test test-unit test-e2e coverage info clean
 
 help:                      ## Liet ke cac lenh
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -31,6 +32,24 @@ train-dynamic:             ## Huan luyen mo hinh ML dong (bootstrap mo phong)
 	$(PY) -m amp.ml.train_dynamic --bootstrap 3000
 
 train-all: train-static train-dynamic  ## Huan luyen ca hai mo hinh
+
+adversarial:               ## Do do ben cua mo hinh truoc cac thu doan ne tranh
+	$(PY) scripts/adversarial_check.py --self-test
+
+adversarial-real:          ## Nhu tren nhung tren kho mau that (SAMPLES=/duong/dan)
+	$(PY) scripts/adversarial_check.py --samples-dir $(SAMPLES)
+
+cape-preflight:            ## Kiem tra may co du dieu kien cai CAPEv2 khong
+	./scripts/setup_capev2.sh preflight
+
+cape-fetch:                ## Tai script cai dat CAPEv2 chinh thuc ve
+	./scripts/setup_capev2.sh fetch
+
+cape-verify:               ## Kiem tra CAPEv2 da chay va AMP noi duoc toi no
+	./scripts/setup_capev2.sh verify
+
+cape-doctor:               ## Chan doan khi khong ket noi duoc toi CAPEv2
+	./scripts/setup_capev2.sh doctor
 
 run:                       ## Chay proxy - che do RULE (ML tat)
 	AMP_ML_ENABLED=0 mitmdump -s $(SRC)/amp/proxy/mitm_entry.py --listen-port $(PORT)

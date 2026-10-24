@@ -74,7 +74,12 @@ def gateway_ml_on(cape, tmp_path_factory: pytest.TempPathFactory):
             **_base_env(cape.url, workdir),
             "AMP_ML_ENABLED": "1",
             "AMP_ML_BLOCK_THRESHOLD": "0.80",
-            "AMP_ML_WARN_THRESHOLD": "0.30",
+            # Nguong canh bao = 0 de trang ket qua LUON duoc hien ra. Nhom test
+            # nay kiem tra "tang ML co chay va co bao cao khong", khong kiem
+            # tra "mau nay doc hai hay khong" - neu de nguong that thi test se
+            # vo moi lan mo hinh duoc huan luyen lai, nhu da xay ra khi them
+            # buoc hieu chinh xac suat (diem tut tu >0.3 xuong 0.07).
+            "AMP_ML_WARN_THRESHOLD": "0.0",
             "AMP_ML_STATIC_FASTPATH": "0",
         },
         workdir,

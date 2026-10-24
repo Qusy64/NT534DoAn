@@ -390,6 +390,7 @@ class AnalysisPipeline:
         static_card = self._engine.score_static(artifact)
         cards.append(static_card)
 
+        scan_failed = False
         if not self._engine.should_skip_sandbox(static_card):
             try:
                 report = self._sandbox.analyze(artifact.path, archive_password=password)
@@ -404,6 +405,7 @@ class AnalysisPipeline:
                     )
                 )
                 report = None
+                scan_failed = True
             if report is not None:
                 cards.append(
                     ScoreCard(
@@ -429,15 +431,21 @@ class AnalysisPipeline:
                 )
             )
 
-        return self._finalise(artifact, intel_verdicts, cards)
+        return self._finalise(artifact, intel_verdicts, cards, scan_failed)
 
     def _finalise(
         self,
         artifact: FileArtifact,
         intel_verdicts: Sequence[IntelVerdict],
         cards: Sequence[ScoreCard],
+        scan_failed: bool = False,
     ) -> AnalysisResult:
         verdict = self._engine.decide(intel_verdicts, cards)
+        if scan_failed and verdict.decision is Decision.ALLOW:
+            # Sandbox chet ma van cho file di qua nghia la ke tan cong chi can
+            # lam sandbox ban/chet la bypass ca he thong. Ap dung chinh sach
+            # AMP_ON_SCAN_ERROR thay vi mac nhien tin tuong.
+            return self._scan_error_result(artifact, cards)
         return AnalysisResult(
             decision=verdict.decision,
             artifact=artifact,
@@ -445,6 +453,40 @@ class AnalysisPipeline:
             deciding_stage=verdict.deciding_stage,
             confidence=verdict.confidence,
             summary=verdict.summary,
+            ml_enabled=self.ml_enabled,
+        )
+
+    def _scan_error_result(
+        self, artifact: FileArtifact, cards: Sequence[ScoreCard]
+    ) -> AnalysisResult:
+        policy = self._settings.on_scan_error
+        if policy == "allow":
+            decision, summary = Decision.ALLOW, "Khong quet duoc nhung chinh sach cho phep tai."
+        elif policy == "block":
+            decision, summary = Decision.BLOCK, "Khong quet duoc file nen he thong tu choi tai ve."
+        else:
+            decision, summary = (
+                Decision.WARN,
+                "He thong khong quet duoc file nay (sandbox khong phan hoi). "
+                "Hay can nhac truoc khi mo.",
+            )
+        note = ScoreCard(
+            stage=Stage.SANDBOX,
+            probability=0.5,
+            label="scan_failed",
+            reasons=(
+                f"Khong co ket qua phan tich dong; ap dung chinh sach "
+                f"AMP_ON_SCAN_ERROR={policy}.",
+            ),
+        )
+        logger.warning("Khong quet duoc %s - ap dung chinh sach %s", artifact.filename, policy)
+        return AnalysisResult(
+            decision=decision,
+            artifact=artifact,
+            scores=tuple(cards) + (note,),
+            deciding_stage=Stage.SANDBOX,
+            confidence=0.5,
+            summary=summary,
             ml_enabled=self.ml_enabled,
         )
 

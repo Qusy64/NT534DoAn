@@ -35,6 +35,12 @@ def _as_int(env: Mapping[str, str], key: str, default: int) -> int:
         return default
 
 
+def _policy(value: str) -> str:
+    """Chinh sach khong hop le thi lui ve "warn" chu khong lui ve "allow"."""
+    lowered = value.strip().lower()
+    return lowered if lowered in SCAN_ERROR_POLICIES else "warn"
+
+
 def _as_float(env: Mapping[str, str], key: str, default: float) -> float:
     try:
         return float(_get(env, key, str(default)))
@@ -81,6 +87,8 @@ class IntelConfig:
     # dat AMP_MISP_VERIFY_CERT=0 mot cach co y thuc trong .env.
     misp_verify_cert: bool = True
     vt_api_key: str = ""
+    # Doi duoc de kiem thu e2e, hoac de tro sang proxy tuong thich VT noi bo.
+    vt_url: str = "https://www.virustotal.com/api/v3/files/{sha256}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -95,6 +103,13 @@ class ArchiveConfig:
     default_passwords: tuple[str, ...] = ()
 
 
+#: Lam gi khi he thong KHONG quet duoc file (sandbox chet, het gio, loi).
+#: - "warn"  : hien trang canh bao, de nguoi dung tu quyet dinh  (mac dinh)
+#: - "block" : chan han - an toan nhat nhung chan ca luu luong binh thuong
+#: - "allow" : cho qua - KHONG khuyen nghi, chi de doi chieu voi he thong cu
+SCAN_ERROR_POLICIES = ("warn", "block", "allow")
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     ml: MLConfig = field(default_factory=MLConfig)
@@ -102,6 +117,7 @@ class Settings:
     intel: IntelConfig = field(default_factory=IntelConfig)
     archive: ArchiveConfig = field(default_factory=ArchiveConfig)
     unlock_host: str = "amp.local"
+    on_scan_error: str = "warn"
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -136,6 +152,9 @@ class Settings:
                 misp_key=_get(env, "AMP_MISP_KEY", ""),
                 misp_verify_cert=_as_bool(env, "AMP_MISP_VERIFY_CERT", True),
                 vt_api_key=_get(env, "AMP_VT_API_KEY", ""),
+                vt_url=_get(
+                    env, "AMP_VT_URL", "https://www.virustotal.com/api/v3/files/{sha256}"
+                ),
             ),
             archive=ArchiveConfig(
                 quarantine_dir=Path(_get(env, "AMP_QUARANTINE_DIR", "data/quarantine")),
@@ -148,4 +167,5 @@ class Settings:
                 default_passwords=passwords,
             ),
             unlock_host=_get(env, "AMP_PROXY_UNLOCK_HOST", "amp.local"),
+            on_scan_error=_policy(_get(env, "AMP_ON_SCAN_ERROR", "warn")),
         )

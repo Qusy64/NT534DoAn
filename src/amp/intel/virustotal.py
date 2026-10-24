@@ -11,7 +11,6 @@ from typing import Any, Mapping
 from amp.config import IntelConfig
 from amp.models import IntelVerdict
 
-VT_URL = "https://www.virustotal.com/api/v3/files/{sha256}"
 MALICIOUS_THRESHOLD = 5
 
 
@@ -32,7 +31,7 @@ class VirusTotalIntel:
             session = requests.Session()
         try:
             response = session.get(
-                VT_URL.format(sha256=sha256),
+                self._config.vt_url.format(sha256=sha256),
                 headers={"x-apikey": self._config.vt_api_key},
                 timeout=30,
             )

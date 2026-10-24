@@ -210,7 +210,107 @@ python -m amp.ml.train_dynamic --bootstrap 3000
 > kết quả hiển thị cho người dùng. Khi có báo cáo thật, huấn luyện lại là cờ
 > này biến mất.
 
-## 6. Xuống cấp mềm dẻo
+## 6. Hiệu chỉnh xác suất và chọn ngưỡng theo ràng buộc nghiệp vụ
+
+### 6.1 Vấn đề với mô hình "thô"
+
+`RandomForest.predict_proba` trả về **tỷ lệ phiếu bầu của cây**, không phải xác
+suất thật. Mô hình nói `0.80` không có nghĩa "80 trong 100 mẫu như thế này là mã
+độc". Vậy ngưỡng `AMP_ML_BLOCK_THRESHOLD=0.80` trong cấu hình không có ý nghĩa
+định lượng — nó cũng chỉ là một con số đặt tay, đúng thứ mà cả cải tiến này
+đang cố thoát ra.
+
+### 6.2 Cách xử lý
+
+Dữ liệu nay chia **ba** phần chứ không phải hai: `train` (3.126) / `calib`
+(1.042) / `test` (1.042). Mô hình học trên `train`, tầng hiệu chỉnh
+(isotonic regression) học trên `calib`, đánh giá trên `test`. Hiệu chỉnh trên
+chính tập test sẽ cho con số đẹp giả tạo.
+
+| Chỉ số | Trước hiệu chỉnh | Sau hiệu chỉnh |
+|---|---|---|
+| ECE (Expected Calibration Error) | 0.0357 | **0.0028** |
+
+Giảm **13 lần**. Bảng độ tin cậy sau hiệu chỉnh (`mean_predicted` ≈ `observed`
+nghĩa là xác suất đáng tin):
+
+| Khoảng điểm | Số mẫu | Dự đoán TB | Thực tế |
+|---|---|---|---|
+| 0.0 – 0.1 | 487 | 0.001 | 0.000 |
+| 0.5 – 0.6 | 16 | 0.500 | 0.438 |
+| 0.8 – 0.9 | 6 | 0.875 | 0.833 |
+| 0.9 – 1.0 | 533 | 1.000 | 0.998 |
+
+### 6.3 Ngưỡng suy từ ràng buộc, không đặt tay
+
+Với một gateway, câu hỏi đúng không phải "ngưỡng bao nhiêu" mà là **"được phép
+chặn nhầm bao nhiêu phần trăm file lành tính?"**. Từ đó suy ngược ra ngưỡng:
+
+| FPR mục tiêu | Ngưỡng | FPR thực tế | Bắt được |
+|---|---|---|---|
+| 0.1% | 1.000 | 0.20% | 97.61% |
+| 0.5% | 0.875 | 0.40% | 98.71% |
+| **1.0%** | **0.875** | **0.40%** | **98.71%** |
+| 5.0% | 0.010 | 4.42% | 100.00% |
+
+`make train-static` in thẳng ra khuyến nghị:
+*"Đặt `AMP_ML_BLOCK_THRESHOLD=0.88` để chặn nhầm khoảng 0.4% file lành tính và
+vẫn bắt được 98.7% mã độc."* — một câu có thể đưa thẳng vào báo cáo và bảo vệ được.
+
+Code: [`src/amp/ml/calibration.py`](../src/amp/ml/calibration.py).
+
+## 7. Độ bền trước kỹ thuật né tránh
+
+Một mô hình đạt 99% vẫn vô dụng nếu kẻ tấn công chỉ cần sửa vài byte header là
+điểm tụt xuống dưới ngưỡng. Với môn an toàn thông tin, **độ bền quan trọng hơn
+độ chính xác**: kẻ tấn công không gửi mẫu ngẫu nhiên, họ gửi mẫu đã chỉnh sửa
+có chủ đích.
+
+```bash
+make adversarial                          # trên mẫu PE tự sinh
+make adversarial-real SAMPLES=~/mau-pe    # trên kho mẫu thật của lab
+```
+
+Bảy phép biến đổi được thử, đều chỉ **sửa header, không đổi hành vi khi chạy** —
+đúng loại thủ đoạn rẻ tiền nhất mà kẻ tấn công thử đầu tiên:
+
+| Phép biến đổi | Tác động lên đặc trưng |
+|---|---|
+| `pad_zeros` | độn 512 KB byte 0 → đổi `filesize`, hạ `E_file` |
+| `pad_entropy` | độn dữ liệu ngẫu nhiên → đẩy `E_file` lên ~8 |
+| `rename_sections` | `UPX1` → `.rdata` → `sus_sections` về 0 |
+| `zero_checksum` | xoá `CheckSum` |
+| `modern_flags` | bật ASLR/DEP/CFG cho giống file biên dịch tử tế |
+| `bump_versions` | nâng phiên bản linker/OS |
+| `combined` | tất cả cộng lại |
+
+Hai con số cần đọc: **`mean_drop`** (điểm tụt trung bình — càng lớn càng dễ bị
+qua mặt) và **`flipped`** (số mẫu bị lật hẳn nhãn từ độc hại sang sạch — bất kỳ
+giá trị nào > 0 đều là né tránh thành công).
+
+> Lưu ý khi đưa vào báo cáo: chạy `--self-test` chỉ dùng mẫu PE tự sinh nên con
+> số không đại diện. Kết quả có giá trị phải chạy trên kho mẫu thật của phòng lab.
+
+Code: [`src/amp/ml/robustness.py`](../src/amp/ml/robustness.py).
+
+## 8. Còn có thể làm thêm gì
+
+Xếp theo tỷ lệ *giá trị cho báo cáo / công sức bỏ ra*:
+
+| # | Việc | Vì sao đáng làm | Công sức |
+|---|---|---|---|
+| 1 | **Gán nhãn kho báo cáo CAPE thật** rồi huấn luyện lại mô hình động | Đây là lỗ hổng lớn nhất còn lại — mô hình động hiện tại là bootstrap mô phỏng | Trung bình (cần chạy sandbox nhiều mẫu) |
+| 2 | **So sánh trực diện ML vs luật cũ** trên cùng kho báo cáo đó | Thầy chắc chắn hỏi "ML hơn luật cũ bao nhiêu?" — cần bảng ma trận nhầm lẫn cạnh nhau | Thấp (có dữ liệu là chạy được ngay) |
+| 3 | **Chia tập theo thời gian** (huấn luyện trên mẫu cũ, kiểm thử trên mẫu mới) | Chia ngẫu nhiên cho kết quả lạc quan giả; mã độc trôi theo thời gian | Thấp |
+| 4 | **Giải thích từng dự đoán** (SHAP) | Trang chặn nói được "chặn vì entropy 7.9 + không có version info" thay vì chỉ một con số | Trung bình |
+| 5 | **Dùng tập lớn hơn**: EMBER-2018 (1,1 triệu mẫu) hoặc BODMAS | ClaMP cũ và dễ; EMBER cho con số sát thực tế hơn nhiều | Cao (dữ liệu vài GB) |
+| 6 | **Nghiên cứu loại bỏ đặc trưng** (ablation) | Chỉ ra đặc trưng nào thật sự cần — một mục phân tích tốt cho báo cáo | Thấp |
+| 7 | **Phát hiện trôi khái niệm** (concept drift) + lịch huấn luyện lại | Phần "vận hành lâu dài" của báo cáo | Thấp (chủ yếu là viết) |
+
+Mục 1 và 2 nên làm trước: chúng biến phần ML từ "có chạy" thành "chứng minh
+được là tốt hơn cách cũ".
+
+## 9. Xuống cấp mềm dẻo
 
 | Tình huống | Hành vi |
 |---|---|
@@ -220,9 +320,12 @@ python -m amp.ml.train_dynamic --bootstrap 3000
 | File không phải PE (ví dụ `.pdf`) | Thẻ ML tĩnh `not_applicable`, vẫn detonate bình thường |
 | File model lệch schema | `ModelLoadError` kèm hướng dẫn huấn luyện lại |
 
-## 7. Tài liệu tham khảo
+## 10. Tài liệu tham khảo
 
 * A. Kumar, K.S. Kuppusamy, G. Aghila — *ClaMP: A Malware Classifier Dataset with PE header fields* — https://github.com/urwithajit9/ClaMP
 * H. Anderson, P. Roth — *EMBER: An Open Dataset for Training Static PE Malware Machine Learning Models* (2018) — https://github.com/elastic/ember
 * scikit-learn — RandomForestClassifier, GradientBoostingClassifier — https://scikit-learn.org/stable/
 * pefile — https://github.com/erocarrera/pefile
+* Guo et al., *On Calibration of Modern Neural Networks* (2017) — nguồn gốc chỉ số ECE
+* Platt scaling / isotonic regression — https://scikit-learn.org/stable/modules/calibration.html
+* Anderson et al., *Learning to Evade Static PE Machine Learning Malware Models via Reinforcement Learning* (2018) — các phép biến đổi né tránh

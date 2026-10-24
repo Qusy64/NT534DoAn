@@ -376,3 +376,62 @@ def test_encrypted_archive_inside_a_plain_archive_is_flagged(tmp_path: Path) -> 
     result = make_pipeline(tmp_path).analyse_download(outer.read_bytes(), "outer.zip")
     assert result.decision is Decision.WARN
     assert any("mat khau rieng" in line for line in result.reason_lines())
+
+
+# -------------------------------- chinh sach khi KHONG quet duoc (fail-closed)
+def pipeline_with_policy(tmp_path: Path, policy: str) -> AnalysisPipeline:
+    base = make_settings(tmp_path)
+    settings = Settings(
+        ml=base.ml, archive=base.archive, unlock_host=base.unlock_host,
+        on_scan_error=policy,
+    )
+    return AnalysisPipeline(
+        settings=settings,
+        sandbox=FakeSandbox(error=ConnectionError("CAPE chet")),
+        engine=RuleBasedEngine(),
+        quarantine=QuarantineStore(settings.archive.quarantine_dir, 900),
+    )
+
+
+def test_dead_sandbox_warns_by_default(tmp_path: Path) -> None:
+    """Hoi quy: sandbox chet tung co nghia la MOI file la deu duoc cho qua -
+    ke tan cong chi can lam sandbox ban/chet la bypass ca he thong."""
+    result = pipeline_with_policy(tmp_path, "warn").analyse_download(b"MZ la", "x.exe")
+    assert result.decision is Decision.WARN
+    assert result.deciding_stage is Stage.SANDBOX
+    assert any("AMP_ON_SCAN_ERROR=warn" in line for line in result.reason_lines())
+
+
+def test_dead_sandbox_can_be_configured_to_block(tmp_path: Path) -> None:
+    result = pipeline_with_policy(tmp_path, "block").analyse_download(b"MZ la", "x.exe")
+    assert result.decision is Decision.BLOCK
+
+
+def test_dead_sandbox_can_be_configured_to_allow(tmp_path: Path) -> None:
+    """Che do doi chieu voi he thong cu - khong khuyen nghi dung that."""
+    result = pipeline_with_policy(tmp_path, "allow").analyse_download(b"MZ la", "x.exe")
+    assert result.decision is Decision.ALLOW
+
+
+def test_invalid_policy_falls_back_to_warn_not_allow(tmp_path: Path) -> None:
+    """Cau hinh sai chinh ta khong duoc im lang bien thanh 'cho qua tat ca'."""
+    assert Settings.from_env({"AMP_ON_SCAN_ERROR": "khong-biet"}).on_scan_error == "warn"
+    assert Settings.from_env({}).on_scan_error == "warn"
+
+
+def test_scan_error_policy_does_not_override_a_real_detection(tmp_path: Path) -> None:
+    """Sandbox chet nhung threat intel da trung -> van phai la BLOCK."""
+    import hashlib
+
+    content = b"mau da biet"
+    sha = hashlib.sha256(content).hexdigest()
+    base = make_settings(tmp_path)
+    settings = Settings(ml=base.ml, archive=base.archive, on_scan_error="warn")
+    pipeline = AnalysisPipeline(
+        settings=settings,
+        sandbox=FakeSandbox(error=ConnectionError("chet")),
+        engine=RuleBasedEngine(),
+        intel_sources=(FakeIntel("MISP", {sha}),),
+        quarantine=QuarantineStore(settings.archive.quarantine_dir, 900),
+    )
+    assert pipeline.analyse_download(content, "x.exe").decision is Decision.BLOCK
