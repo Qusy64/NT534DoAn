@@ -98,3 +98,34 @@ def test_filename_is_sanitised(tmp_path: Path) -> None:
     held = store.hold(b"x", filename="../../evil.zip", url="u")
     assert "/" not in held.filename
     assert Path(held.path).resolve().is_relative_to((tmp_path / "q").resolve())
+
+
+def test_concurrent_attempts_are_all_counted(tmp_path: Path) -> None:
+    """Hoi quy: dem so lan nhap sai tung la doc-sua-ghi khong khoa, nen nhieu
+    request song song cung mot phien chi lam tang bo dem dung mot lan - gioi
+    han 5 lan thu bi vo."""
+    import threading
+
+    store = make_store(tmp_path)
+    held = store.hold(b"x", filename="a.zip", url="u", max_attempts=100)
+    barrier = threading.Barrier(12)
+
+    def attempt() -> None:
+        barrier.wait()
+        store.record_attempt(held.session_id)
+
+    threads = [threading.Thread(target=attempt) for _ in range(12)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert store.get(held.session_id).attempts == 12
+
+
+def test_purge_removes_sessions_with_unreadable_metadata(tmp_path: Path) -> None:
+    store = make_store(tmp_path, ttl=900)
+    held = store.hold(b"x", filename="a.zip", url="u")
+    (Path(held.path).parent / "meta.json").write_text("day khong phai json")
+    assert store.purge_expired() == 1
+    assert store.get(held.session_id) is None

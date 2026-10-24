@@ -186,7 +186,10 @@ def test_pipeline_crash_is_turned_into_an_error_page(tmp_path: Path) -> None:
     addon._pipeline = Boom()  # type: ignore[assignment]
     flow = FakeFlow("http://x.test/a.exe", download_response(b"MZ", "a.exe"))
     addon.response(flow)
-    assert flow.response.status_code == 500
+    assert flow.response.status_code == 502
+    body = flow.response.content.decode()
+    assert "no tung" not in body          # khong do chi tiet loi ra trinh duyet
+    assert "quan tri vien" in body
 
 
 def _session_from(html: str) -> str:
@@ -230,3 +233,64 @@ def test_password_page_shows_the_real_filename(tmp_path: Path) -> None:
                     download_response(blob, "hoa-don-thang-10.zip"))
     addon.response(flow)
     assert "hoa-don-thang-10.zip" in flow.response.content.decode()
+
+
+# ------------------------- hoi quy: file qua lon tung di lot ma khong duoc quet
+def test_oversized_download_is_not_passed_through_unscanned(tmp_path: Path) -> None:
+    """Hoi quy (CRITICAL): truoc day file vuot nguong quet duoc cho di tiep
+    nguyen ven - ke tan cong chi can don file cho du lon la bypass toan bo
+    he thong. Nay phai tra ve trang 'khong quet duoc'."""
+    settings = Settings(
+        archive=ArchiveConfig(
+            quarantine_dir=tmp_path / "q", extract_dir=tmp_path / "x",
+            max_archive_mb=1, session_ttl=900, default_passwords=(),
+        ),
+    )
+    pipeline = AnalysisPipeline(
+        settings=settings, sandbox=FakeSandbox(), engine=RuleBasedEngine(),
+        quarantine=QuarantineStore(settings.archive.quarantine_dir, 900),
+    )
+    addon = AmpAddon(settings=settings, pipeline=pipeline)
+
+    big = b"A" * (2 * 1024 * 1024)        # 2 MB > gioi han 1 MB
+    flow = FakeFlow("http://x.test/big.exe", download_response(big, "big.exe"))
+    original = flow.response
+    addon.response(flow)
+
+    assert flow.response is not original
+    assert flow.response.content != big
+    assert "qua lon" in flow.response.content.decode().lower()
+
+
+def test_max_archive_mb_setting_is_actually_used(tmp_path: Path) -> None:
+    """Hoi quy: AMP_MAX_ARCHIVE_MB truoc day la cau hinh chet, khong ai doc."""
+    settings = Settings(
+        archive=ArchiveConfig(
+            quarantine_dir=tmp_path / "q", extract_dir=tmp_path / "x",
+            max_archive_mb=5, session_ttl=900, default_passwords=(),
+        ),
+    )
+    pipeline = AnalysisPipeline(
+        settings=settings, sandbox=FakeSandbox(), engine=RuleBasedEngine(),
+        quarantine=QuarantineStore(settings.archive.quarantine_dir, 900),
+    )
+    addon = AmpAddon(settings=settings, pipeline=pipeline)
+    assert addon._max_scan_bytes == 5 * 1024 * 1024
+
+
+def test_file_just_under_the_limit_is_still_scanned(tmp_path: Path) -> None:
+    settings = Settings(
+        archive=ArchiveConfig(
+            quarantine_dir=tmp_path / "q", extract_dir=tmp_path / "x",
+            max_archive_mb=1, session_ttl=900, default_passwords=(),
+        ),
+    )
+    pipeline = AnalysisPipeline(
+        settings=settings, sandbox=FakeSandbox(malicious_report()),
+        engine=RuleBasedEngine(),
+        quarantine=QuarantineStore(settings.archive.quarantine_dir, 900),
+    )
+    addon = AmpAddon(settings=settings, pipeline=pipeline)
+    flow = FakeFlow("http://x.test/ok.exe", download_response(b"MZ" * 1000, "ok.exe"))
+    addon.response(flow)
+    assert flow.response.status_code == 403

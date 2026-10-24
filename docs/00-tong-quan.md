@@ -67,4 +67,4 @@ Cách chuyển: sửa một dòng trong `.env` rồi khởi động lại `mitmd
 | [03 — Cải tiến 2: archive mã hoá](03-cai-tien-2-ma-hoa-archive.md) | Phát hiện bằng header, luồng hỏi mật khẩu, phòng thủ |
 | [04 — Cải tiến 3: Machine Learning](04-cai-tien-3-machine-learning.md) | Đặt ML ở đâu và tại sao, đặc trưng, huấn luyện, kết quả |
 | [05 — Triển khai](05-trien-khai.md) | Cài đặt trên lab, cấu hình, chạy thử |
-| [06 — Kiểm thử & kết quả](06-kiem-thu-va-ket-qua.md) | Chiến lược test, số liệu, hai lỗi do e2e phát hiện |
+| [06 — Kiểm thử & kết quả](06-kiem-thu-va-ket-qua.md) | Chiến lược test, số liệu, lỗi do e2e và agent rà soát phát hiện |

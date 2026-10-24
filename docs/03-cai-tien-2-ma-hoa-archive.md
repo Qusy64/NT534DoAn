@@ -90,9 +90,12 @@ một gói do người lạ gửi đến**. Ba lớp bảo vệ, mỗi lớp có
 | Tấn công | Phòng thủ | Test |
 |---|---|---|
 | **Zip-slip** (`../../etc/passwd`, đường dẫn tuyệt đối, `C:\`) | Kiểm tra mọi tên entry *trước khi* ghi; từ chối cả archive | `test_zip_slip_entry_is_rejected`, `test_absolute_path_entry_is_rejected` |
-| **Decompression bomb** | Chặn theo kích thước khai báo trong central directory **và** đếm byte thật khi đang ghi | `test_decompression_bomb_is_rejected` |
+| **Decompression bomb** | ZIP và RAR: đếm từng chunk, dừng ngay khi vượt. 7z: kiểm tra kích thước khai báo trước và dung lượng thật ngay sau khi giải nén (py7zr không cho đọc theo luồng) | `test_decompression_bomb_is_rejected`, `test_7z_size_limit` |
 | **Quá nhiều entry** | Giới hạn `max_entries` (mặc định 500) | `test_too_many_entries_is_rejected` |
 | Sai mật khẩu | Không ghi file nào ra đĩa; trả `WRONG_PASSWORD` rõ ràng | `test_extract_zipcrypto_with_wrong_password` |
+| **Va chạm byte kiểm tra của ZipCrypto** (1/256 mật khẩu sai vẫn lọt qua rồi làm vỡ tầng giải nén với `zlib.error`) | Bắt cả `zlib.error`; phân loại lỗi theo *đã có mật khẩu hay chưa* thay vì dò chuỗi thông báo lỗi | `test_zipcrypto_check_byte_collision_does_not_crash` |
+| **Gói nén lồng nhau** (zip trong zip để làm mù hệ thống chỉ bóc một lớp) | Đệ quy tới `AMP_MAX_NESTED_DEPTH` lớp; lồng sâu hơn hoặc lồng có mật khẩu riêng → WARN | `test_zip_inside_zip_is_unpacked_and_scanned` |
+| **Brute-force song song** vượt giới hạn 5 lần thử | Bộ đếm được bảo vệ bằng khoá file `fcntl.flock` | `test_concurrent_attempts_are_all_counted` |
 
 Hiện thực: [`src/amp/archive/extract.py`](../src/amp/archive/extract.py).
 ZIP dùng `pyzipper` (hỗ trợ cả ZipCrypto lẫn AES), 7z dùng `py7zr`, RAR dùng `rarfile`.

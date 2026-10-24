@@ -4,9 +4,10 @@ Ba lop bao ve bat buoc (duoc kiem thu rieng trong ``tests/unit/test_archive_extr
 
 1. **Zip-slip** - moi duong dan entry phai nam gon trong thu muc dich sau khi
    ``resolve()``. Entry tuyet doi, entry chua ``..`` hoac symlink deu bi tu choi.
-2. **Decompression bomb** - gioi han so entry va tong dung luong sau giai nen,
-   kiem tra ca kich thuoc khai bao trong central directory lan so byte that su
-   ghi ra dia.
+2. **Decompression bomb** - gioi han so entry va tong dung luong sau giai nen.
+   ZIP va RAR duoc chan NGAY TRONG LUC ghi (dem tung chunk); 7z chi kiem tra
+   duoc kich thuoc khai bao truoc khi giai nen va dung luong that ngay sau do,
+   vi py7zr khong cho doc tung entry theo kieu luong.
 3. **Mat khau** - khong bao gio ghi file ra dia khi mat khau sai; sai mat khau
    tra ve trang thai ro rang de proxy hoi lai nguoi dung.
 """
@@ -14,16 +15,22 @@ Ba lop bao ve bat buoc (duoc kiem thu rieng trong ``tests/unit/test_archive_extr
 from __future__ import annotations
 
 import hashlib
+import logging
 import shutil
 import zipfile
+import zlib
 from dataclasses import dataclass, field
 from enum import Enum
+import re
 from pathlib import Path, PurePath
 
 from amp.archive.detect import inspect_archive
 from amp.models import FileArtifact
 
 CHUNK = 64 * 1024
+MAX_DETAIL_LEN = 200
+
+logger = logging.getLogger("amp.archive")
 
 
 class ExtractStatus(str, Enum):
@@ -99,6 +106,46 @@ def _cleanup(dest: Path) -> None:
     shutil.rmtree(dest, ignore_errors=True)
 
 
+def _short(exc: BaseException) -> str:
+    """Rut gon thong bao loi cua thu vien, bo duong dan tuyet doi.
+
+    Chuoi nay co the di den trinh duyet nguoi dung nen khong duoc chua duong
+    dan noi bo hay chi tiet thu vien dai dong.
+    """
+    text = " ".join(str(exc).split())
+    text = re.sub(r"(/[\w.\-]+)+/([\w.\-]+)", r"\2", text)
+    return text[:MAX_DETAIL_LEN]
+
+
+def _failure(
+    exc: BaseException, password: str | None, archive_type: str, dest: Path
+) -> ExtractResult:
+    """Quy moi ngoai le cua thu vien giai nen ve mot trang thai an toan.
+
+    Khong doan y nghia tu noi dung chuoi loi (de vo khi thu vien doi cach dien
+    dat hoac doi ngon ngu). Chi can mot su that: **da co mat khau hay chua**.
+
+    * Da cung cap mat khau ma van hong -> coi la SAI MAT KHAU (nguoi dung thu lai).
+    * Chua cung cap ma thu vien doi mat khau -> NEED_PASSWORD.
+    * Con lai -> FAILED, va pipeline se chan file.
+
+    Cach nay bao toan tinh "fail closed": khong co nhanh nao dan den cho file
+    di qua ma chua duoc quet.
+    """
+    _cleanup(dest)
+    logger.warning("Giai nen %s that bai: %s", archive_type, exc)
+    detail = _short(exc)
+    if password:
+        return ExtractResult(ExtractStatus.WRONG_PASSWORD, detail=detail, archive_type=archive_type)
+    if "password" in str(exc).lower() or "encrypt" in str(exc).lower():
+        return ExtractResult(ExtractStatus.NEED_PASSWORD, detail=detail, archive_type=archive_type)
+    return ExtractResult(ExtractStatus.FAILED, detail=detail, archive_type=archive_type)
+
+
+def _written_bytes(root: Path) -> int:
+    return sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
+
+
 # --------------------------------------------------------------------------- zip
 def _extract_zip(
     source: Path, dest: Path, password: str | None, limits: Limits
@@ -156,22 +203,10 @@ def _extract_zip(
                                 archive_type="zip",
                             )
                         out.write(chunk)
-    except (RuntimeError, ValueError) as exc:
-        _cleanup(dest)
-        message = str(exc).lower()
-        if "password" in message or "bad" in message:
-            return ExtractResult(
-                ExtractStatus.WRONG_PASSWORD, detail=str(exc), archive_type="zip"
-            )
-        return ExtractResult(ExtractStatus.FAILED, detail=str(exc), archive_type="zip")
-    except zipfile.BadZipFile as exc:
-        _cleanup(dest)
-        # ZipCrypto sai mat khau thuong lam hong CRC -> bao la sai mat khau.
-        status = ExtractStatus.WRONG_PASSWORD if password else ExtractStatus.FAILED
-        return ExtractResult(status, detail=str(exc), archive_type="zip")
-    except OSError as exc:
-        _cleanup(dest)
-        return ExtractResult(ExtractStatus.FAILED, detail=str(exc), archive_type="zip")
+    except (RuntimeError, ValueError, OSError, zlib.error, zipfile.BadZipFile) as exc:
+        # zlib.error quan trong: ZipCrypto chi kiem tra mat khau bang 1 byte nen
+        # khoang 1/256 lan mat khau sai van qua duoc, roi vo o tang giai nen.
+        return _failure(exc, password, "zip", dest)
 
     return ExtractResult(
         ExtractStatus.OK,
@@ -215,15 +250,19 @@ def _extract_7z(
             dest.mkdir(parents=True, exist_ok=True)
             archive.extractall(path=dest)
     except Exception as exc:
+        return _failure(exc, password, "7z", dest)
+
+    # py7zr khong cho doc tung entry theo kieu luong nen khong chan duoc giua
+    # chung; doi lai ta kiem tra dung luong THAT ngay sau khi giai nen va xoa
+    # sach neu header da khai bao gian.
+    actual = _written_bytes(dest)
+    if actual > limits.max_total_bytes:
         _cleanup(dest)
-        message = str(exc).lower()
-        if password and ("password" in message or "crc" in message or "corrupt" in message):
-            return ExtractResult(
-                ExtractStatus.WRONG_PASSWORD, detail=str(exc), archive_type="7z"
-            )
-        if "password" in message:
-            return ExtractResult(ExtractStatus.NEED_PASSWORD, archive_type="7z")
-        return ExtractResult(ExtractStatus.FAILED, detail=str(exc), archive_type="7z")
+        return ExtractResult(
+            ExtractStatus.TOO_LARGE,
+            detail=f"giai nen that ra {actual} byte, vuot gioi han",
+            archive_type="7z",
+        )
 
     return ExtractResult(
         ExtractStatus.OK,
@@ -259,17 +298,25 @@ def _extract_rar(
                 )
             if sum(i.file_size for i in members) > limits.max_total_bytes:
                 return ExtractResult(ExtractStatus.TOO_LARGE, archive_type="rar")
+
             dest.mkdir(parents=True, exist_ok=True)
-            rf.extractall(path=dest)
+            written = 0
+            for info in members:
+                target = dest / info.filename
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with rf.open(info) as src, open(target, "wb") as out:
+                    while chunk := src.read(CHUNK):
+                        written += len(chunk)
+                        if written > limits.max_total_bytes:
+                            _cleanup(dest)
+                            return ExtractResult(
+                                ExtractStatus.TOO_LARGE,
+                                detail="vuot gioi han khi dang giai nen",
+                                archive_type="rar",
+                            )
+                        out.write(chunk)
     except Exception as exc:
-        _cleanup(dest)
-        message = str(exc).lower()
-        if "password" in message:
-            status = (
-                ExtractStatus.WRONG_PASSWORD if password else ExtractStatus.NEED_PASSWORD
-            )
-            return ExtractResult(status, detail=str(exc), archive_type="rar")
-        return ExtractResult(ExtractStatus.FAILED, detail=str(exc), archive_type="rar")
+        return _failure(exc, password, "rar", dest)
 
     return ExtractResult(
         ExtractStatus.OK,

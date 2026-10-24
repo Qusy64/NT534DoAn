@@ -16,9 +16,11 @@ Pipeline khong biet ML co bat hay khong: no chi lam viec voi ``VerdictEngine``.
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 import shutil
 from pathlib import Path
+from dataclasses import replace
 from typing import Sequence
 
 from amp.archive.detect import inspect_archive
@@ -38,6 +40,8 @@ from amp.models import (
 )
 from amp.sandbox.base import Sandbox
 from amp.verdict.base import VerdictEngine
+
+logger = logging.getLogger("amp.pipeline")
 
 SEVERITY_ORDER = {
     Decision.ALLOW: 0,
@@ -112,7 +116,7 @@ class AnalysisPipeline:
             )
 
         workdir = self._workdir(f"unlock-{session_id}")
-        result = extract_archive(held.path, workdir, password=password, limits=self._limits())
+        result = self._safe_extract(held.path, workdir, password)
         if result.status is ExtractStatus.WRONG_PASSWORD:
             attempts = self._quarantine.record_attempt(session_id)
             remaining = max(0, held.max_attempts - attempts)
@@ -158,9 +162,7 @@ class AnalysisPipeline:
         )
         for candidate in self._settings.archive.default_passwords:
             workdir = self._workdir(f"auto-{held.session_id}")
-            attempt = extract_archive(
-                held.path, workdir, password=candidate, limits=self._limits()
-            )
+            attempt = self._safe_extract(held.path, workdir, candidate)
             if attempt.ok:
                 analysis = self._analyse_artifacts(attempt.artifacts, password=candidate)
                 self._quarantine.release(held.session_id)
@@ -205,7 +207,7 @@ class AnalysisPipeline:
         archive_path.write_bytes(content)
 
         workdir = self._workdir(f"extract-{token}")
-        result = extract_archive(archive_path, workdir, password=password, limits=self._limits())
+        result = self._safe_extract(archive_path, workdir, password)
         try:
             if result.status is ExtractStatus.NEED_PASSWORD:
                 return self._handle_encrypted_archive(
@@ -221,6 +223,7 @@ class AnalysisPipeline:
     def _rejected_archive(
         self, status: ExtractStatus, detail: str, session_id: str | None
     ) -> AnalysisResult:
+        logger.warning("Tu choi file nen (%s): %s", status.value, detail)
         messages = {
             ExtractStatus.UNSAFE_PATH: "File nen chua duong dan nguy hiem (zip-slip).",
             ExtractStatus.TOO_LARGE: "File nen bung qua lon (nghi ngo decompression bomb).",
@@ -238,7 +241,7 @@ class AnalysisPipeline:
                     stage=Stage.ARCHIVE,
                     probability=1.0,
                     label="rejected",
-                    reasons=(f"{messages.get(status, status.value)} {detail}".strip(),),
+                    reasons=(messages.get(status, "File nen bi tu choi."),),
                 ),
             ),
             ml_enabled=self.ml_enabled,
@@ -263,7 +266,7 @@ class AnalysisPipeline:
             shutil.rmtree(workdir, ignore_errors=True)
 
     def _analyse_artifacts(
-        self, artifacts: Sequence[FileArtifact], password: str | None
+        self, artifacts: Sequence[FileArtifact], password: str | None, depth: int = 1
     ) -> AnalysisResult:
         if not artifacts:
             # Khong lay duoc file nao ra khoi goi nen: co the goi rong that, nhung
@@ -289,8 +292,85 @@ class AnalysisPipeline:
                 ),
                 ml_enabled=self.ml_enabled,
             )
-        results = [self._analyse_one(artifact, password) for artifact in artifacts]
+        results = [
+            self._analyse_artifact(artifact, password, depth) for artifact in artifacts
+        ]
         return max(results, key=lambda item: (SEVERITY_ORDER[item.decision], item.confidence))
+
+    def _analyse_artifact(
+        self, artifact: FileArtifact, password: str | None, depth: int
+    ) -> AnalysisResult:
+        """Mot file da giai nen ra co the lai la mot goi nen khac.
+
+        Ke tan cong thuong long zip trong zip de lam mu cac he thong chi boc
+        mot lop. Ta boc tiep cho den ``AMP_MAX_NESTED_DEPTH`` lop.
+        """
+        info = inspect_archive(artifact.path)
+        if info.is_archive and depth < self._settings.archive.max_nested_depth:
+            return self._analyse_nested_archive(artifact, depth)
+        if info.is_archive:
+            return AnalysisResult(
+                decision=Decision.WARN,
+                artifact=artifact,
+                confidence=0.5,
+                summary=(
+                    f"Goi nen long nhau qua {self._settings.archive.max_nested_depth} "
+                    "lop nen khong quet tiep duoc."
+                ),
+                deciding_stage=Stage.ARCHIVE,
+                scores=(
+                    ScoreCard(
+                        stage=Stage.ARCHIVE, probability=0.5, label="too_deep",
+                        reasons=(
+                            f"Dung o lop nen thu {depth} - vuot gioi han "
+                            f"{self._settings.archive.max_nested_depth} lop.",
+                        ),
+                    ),
+                ),
+                ml_enabled=self.ml_enabled,
+            )
+        return self._analyse_one(artifact, password)
+
+    def _analyse_nested_archive(
+        self, artifact: FileArtifact, depth: int
+    ) -> AnalysisResult:
+        workdir = self._workdir(f"nested-{depth}-{secrets.token_hex(6)}")
+        try:
+            result = self._safe_extract(artifact.path, workdir, None)
+            if result.status is ExtractStatus.NEED_PASSWORD:
+                for candidate in self._settings.archive.default_passwords:
+                    attempt = self._safe_extract(artifact.path, workdir, candidate)
+                    if attempt.ok:
+                        result = attempt
+                        break
+                else:
+                    return AnalysisResult(
+                        decision=Decision.WARN,
+                        artifact=artifact,
+                        confidence=0.5,
+                        summary=(
+                            f"Ben trong con mot goi nen co mat khau "
+                            f"('{artifact.filename}') nen khong quet duoc."
+                        ),
+                        deciding_stage=Stage.ARCHIVE,
+                        scores=(
+                            ScoreCard(
+                                stage=Stage.ARCHIVE, probability=0.5,
+                                label="nested_encrypted",
+                                reasons=(
+                                    "Goi nen long ben trong co mat khau rieng - "
+                                    "he thong khong nhin duoc noi dung.",
+                                ),
+                            ),
+                        ),
+                        ml_enabled=self.ml_enabled,
+                    )
+            if not result.ok:
+                return self._rejected_archive(result.status, result.detail, None)
+            inner = tuple(replace(a, depth=depth + 1) for a in result.artifacts)
+            return self._analyse_artifacts(inner, password=None, depth=depth + 1)
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
 
     def _analyse_one(self, artifact: FileArtifact, password: str | None) -> AnalysisResult:
         intel_verdicts = [source.lookup(artifact.sha256) for source in self._intel]
@@ -369,6 +449,22 @@ class AnalysisPipeline:
         )
 
     # ----------------------------------------------------------------- helpers
+    def _safe_extract(self, source, dest: Path, password: str | None):
+        """Goi ``extract_archive`` sao cho khong ngoai le nao thoat ra ngoai.
+
+        ``extract_archive`` da bat rat rong, nhung no goi den ba thu vien ben
+        thu ba tren du lieu do nguoi la cung cap; mot ngoai le khong luong
+        truoc o day se lam chet nguyen request cua nguoi dung.
+        """
+        try:
+            return extract_archive(source, dest, password=password, limits=self._limits())
+        except Exception as exc:  # pragma: no cover - luoi an toan cuoi cung
+            logger.exception("Ngoai le khong luong truoc khi giai nen %s", source)
+            shutil.rmtree(dest, ignore_errors=True)
+            from amp.archive.extract import ExtractResult
+
+            return ExtractResult(ExtractStatus.FAILED, detail=type(exc).__name__)
+
     def _limits(self) -> Limits:
         archive = self._settings.archive
         return Limits(

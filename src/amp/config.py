@@ -77,7 +77,9 @@ class SandboxConfig:
 class IntelConfig:
     misp_url: str = ""
     misp_key: str = ""
-    misp_verify_cert: bool = False
+    # Mac dinh BAT kiem tra chung chi. Phong lab dung chung chi tu ky thi
+    # dat AMP_MISP_VERIFY_CERT=0 mot cach co y thuc trong .env.
+    misp_verify_cert: bool = True
     vt_api_key: str = ""
 
 
@@ -132,7 +134,7 @@ class Settings:
             intel=IntelConfig(
                 misp_url=_get(env, "AMP_MISP_URL", "").rstrip("/"),
                 misp_key=_get(env, "AMP_MISP_KEY", ""),
-                misp_verify_cert=_as_bool(env, "AMP_MISP_VERIFY_CERT", False),
+                misp_verify_cert=_as_bool(env, "AMP_MISP_VERIFY_CERT", True),
                 vt_api_key=_get(env, "AMP_VT_API_KEY", ""),
             ),
             archive=ArchiveConfig(

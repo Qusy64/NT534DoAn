@@ -11,6 +11,7 @@ thiet ke co y bao thu:
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
@@ -131,18 +132,23 @@ class QuarantineStore:
         self._write_meta(held)
         return held
 
+    def _read_meta(self, session_dir: Path) -> HeldFile | None:
+        """Doc metadata cua mot phien; None neu hong hoac khong co."""
+        meta = self._meta_path(session_dir)
+        if not meta.is_file():
+            return None
+        try:
+            return HeldFile(**json.loads(meta.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            return None
+
     def get(self, session_id: str) -> HeldFile | None:
         """Lay phien con hieu luc; tra ve None neu khong co hoac da het han."""
         session_dir = self._session_dir(session_id)
         if session_dir is None or not session_dir.is_dir():
             return None
-        meta = self._meta_path(session_dir)
-        if not meta.is_file():
-            return None
-        try:
-            data = json.loads(meta.read_text(encoding="utf-8"))
-            held = HeldFile(**data)
-        except (OSError, ValueError, TypeError):
+        held = self._read_meta(session_dir)
+        if held is None:
             return None
         if self._ttl and held.age() > self._ttl:
             self.release(session_id)
@@ -152,13 +158,30 @@ class QuarantineStore:
         return held
 
     def record_attempt(self, session_id: str) -> int:
-        """Tang bo dem nhap sai, tra ve so lan da thu."""
-        held = self.get(session_id)
-        if held is None:
+        """Tang bo dem nhap sai, tra ve so lan da thu.
+
+        Doc - sua - ghi duoc bao ve bang khoa file (``flock``). Neu khong,
+        nhieu request POST song song cung mot phien deu doc duoc cung mot gia
+        tri cu, va gioi han "toi da 5 lan thu" bi vo hoan toan.
+        """
+        session_dir = self._session_dir(session_id)
+        if session_dir is None or not session_dir.is_dir():
             return 0
-        updated = replace(held, attempts=held.attempts + 1)
-        self._write_meta(updated)
-        return updated.attempts
+        lock_path = session_dir / ".lock"
+        try:
+            with open(lock_path, "a+") as lock:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+                try:
+                    held = self.get(session_id)
+                    if held is None:
+                        return 0
+                    updated = replace(held, attempts=held.attempts + 1)
+                    self._write_meta(updated)
+                    return updated.attempts
+                finally:
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            return 0
 
     def release(self, session_id: str) -> None:
         """Xoa han phien va file dinh kem."""
@@ -173,14 +196,9 @@ class QuarantineStore:
         for session_dir in self._root.iterdir():
             if not session_dir.is_dir():
                 continue
-            meta = self._meta_path(session_dir)
-            created = 0.0
-            if meta.is_file():
-                try:
-                    created = float(json.loads(meta.read_text(encoding="utf-8"))["created_at"])
-                except (OSError, ValueError, KeyError, TypeError):
-                    created = 0.0
-            if now - created >= self._ttl:
+            held = self._read_meta(session_dir)
+            # Thu muc khong doc duoc metadata coi nhu rac -> don luon.
+            if held is None or held.age(now) >= self._ttl:
                 shutil.rmtree(session_dir, ignore_errors=True)
                 removed += 1
         return removed

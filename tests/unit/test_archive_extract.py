@@ -207,3 +207,39 @@ def test_nested_directories_are_preserved(tmp_path: Path) -> None:
     result = extract_archive(archive, tmp_path / "out")
     assert result.ok
     assert Path(result.artifacts[0].path).read_text() == "x"
+
+
+# ------------------------------------------------------- hoi quy (regression)
+def test_zipcrypto_check_byte_collision_does_not_crash(tmp_path: Path) -> None:
+    """Hoi quy: ZipCrypto chi kiem tra mat khau bang MOT byte.
+
+    Khoang 1/256 mat khau sai van qua duoc byte kiem tra do, sau do du lieu
+    giai ra la rac va tang giai nen nem ``zlib.error`` - mot loai ngoai le
+    khong phai OSError/RuntimeError/ValueError. Truoc khi sua, ngoai le nay
+    bay thang ra ngoai va lam sap request cua nguoi dung.
+
+    Fixture ``zipcrypto_collision.zip`` duoc tao san va co dinh de mat khau
+    'wrong312' luon roi dung vao nhanh nay (neu tao zip moi moi lan chay thi
+    header ma hoa doi, test se chi thinh thoang cham vao loi).
+    """
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "zipcrypto_collision.zip"
+    result = extract_archive(fixture, tmp_path / "out", password="wrong312")
+    assert result.status is ExtractStatus.WRONG_PASSWORD
+    assert result.artifacts == ()
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_collision_fixture_still_opens_with_the_right_password(tmp_path: Path) -> None:
+    fixture = Path(__file__).resolve().parents[1] / "fixtures" / "zipcrypto_collision.zip"
+    result = extract_archive(fixture, tmp_path / "out", password="S3cret!")
+    assert result.status is ExtractStatus.OK
+    assert len(result.artifacts) == 1
+
+
+def test_error_detail_does_not_leak_absolute_paths(tmp_path: Path) -> None:
+    """Chuoi loi co the di den trinh duyet nguoi dung - khong duoc lo duong dan."""
+    from amp.archive.extract import _short
+
+    text = _short(OSError("khong mo duoc /home/hau/Downloads/quarantine/abc/secret.zip"))
+    assert "/home/hau" not in text
+    assert "secret.zip" in text

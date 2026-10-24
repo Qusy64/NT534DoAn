@@ -111,6 +111,17 @@ def clean_page(result: AnalysisResult, download_url: str) -> bytes:
     return _page("#22c55e", "File an toan", body)
 
 
+def oversize_page(filename: str, limit_bytes: int) -> bytes:
+    """File lon hon nguong quet -> khong khang dinh duoc la an toan."""
+    body = f"""
+  <h1>&#9888;&#65039; File qua lon de quet</h1>
+  <p class="sub">File nay vuot nguong {limit_bytes // (1024 * 1024)} MB ma he thong
+     co the phan tich, nen khong the khang dinh la an toan. Lien he quan tri vien
+     neu ban can tai file nay.</p>
+  <div class="file">{html.escape(filename)}</div>"""
+    return _page("#f59e0b", "File qua lon de quet", body)
+
+
 def error_page(message: str) -> bytes:
     body = f"""
   <h1>&#128683; Khong xu ly duoc</h1>

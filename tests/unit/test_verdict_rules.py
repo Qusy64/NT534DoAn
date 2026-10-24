@@ -109,3 +109,11 @@ def test_mitre_ttps_are_reported_when_available() -> None:
 
 def test_engine_declares_no_ml() -> None:
     assert RuleBasedEngine().uses_ml is False
+
+
+def test_tls_verification_is_on_by_default() -> None:
+    """Mac dinh an toan: phai bat kiem tra chung chi TLS cua MISP."""
+    from amp.config import Settings
+
+    assert Settings.from_env({}).intel.misp_verify_cert is True
+    assert Settings.from_env({"AMP_MISP_VERIFY_CERT": "0"}).intel.misp_verify_cert is False

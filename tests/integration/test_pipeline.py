@@ -319,3 +319,60 @@ def test_empty_zip_is_also_flagged_unscannable(tmp_path: Path) -> None:
         pass
     result = make_pipeline(tmp_path).analyse_download(blob.read_bytes(), "empty.zip")
     assert result.decision is Decision.WARN
+
+
+# ------------------------------------------ goi nen long nhau (nested archives)
+def nested_zip(tmp_path: Path, inner_bytes: bytes, inner_name: str = "payload.exe") -> bytes:
+    """Tao zip chua mot zip chua mot file."""
+    work = tmp_path / "nest"
+    work.mkdir(parents=True, exist_ok=True)
+    inner = work / "inner.zip"
+    with zipfile.ZipFile(inner, "w") as zf:
+        zf.writestr(inner_name, inner_bytes)
+    outer = work / "outer.zip"
+    with zipfile.ZipFile(outer, "w") as zf:
+        zf.writestr("inner.zip", inner.read_bytes())
+    return outer.read_bytes()
+
+
+def test_zip_inside_zip_is_unpacked_and_scanned(tmp_path: Path) -> None:
+    """Hoi quy: AMP_MAX_NESTED_DEPTH tung la cau hinh chet - zip long zip
+    duoc coi nhu mot file nhi phan va payload that khong he bi quet."""
+    sandbox = FakeSandbox(malicious_report())
+    pipeline = make_pipeline(tmp_path, sandbox=sandbox)
+    result = pipeline.analyse_download(nested_zip(tmp_path, b"MZ payload"), "outer.zip")
+    assert result.decision is Decision.BLOCK
+    assert result.artifact.filename == "payload.exe"
+    assert result.artifact.depth == 2
+
+
+def test_nesting_beyond_the_limit_is_flagged(tmp_path: Path) -> None:
+    settings = make_settings(tmp_path)
+    settings = Settings(
+        ml=settings.ml,
+        archive=ArchiveConfig(
+            quarantine_dir=settings.archive.quarantine_dir,
+            extract_dir=settings.archive.extract_dir,
+            max_nested_depth=1,
+            default_passwords=(),
+        ),
+    )
+    pipeline = AnalysisPipeline(
+        settings=settings, sandbox=FakeSandbox(), engine=RuleBasedEngine(),
+        quarantine=QuarantineStore(settings.archive.quarantine_dir, 900),
+    )
+    result = pipeline.analyse_download(nested_zip(tmp_path, b"MZ payload"), "outer.zip")
+    assert result.decision is Decision.WARN
+    assert any("vuot gioi han" in line for line in result.reason_lines())
+
+
+def test_encrypted_archive_inside_a_plain_archive_is_flagged(tmp_path: Path) -> None:
+    work = tmp_path / "mixed"
+    work.mkdir(parents=True, exist_ok=True)
+    inner = encrypted_zip_bytes(tmp_path, "KhongAiBiet")
+    outer = work / "outer.zip"
+    with zipfile.ZipFile(outer, "w") as zf:
+        zf.writestr("locked.zip", inner)
+    result = make_pipeline(tmp_path).analyse_download(outer.read_bytes(), "outer.zip")
+    assert result.decision is Decision.WARN
+    assert any("mat khau rieng" in line for line in result.reason_lines())

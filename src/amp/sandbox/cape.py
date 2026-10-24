@@ -20,6 +20,7 @@ from amp.config import SandboxConfig
 from amp.models import SandboxReport
 from amp.sandbox.base import SandboxError
 
+MIN_POLL_SECONDS = 1.0
 TERMINAL_FAILURES = {"failed_analysis", "failed_processing", "failed_reporting", "banned"}
 READY_STATES = {"reported", "completed"}
 C2_KEYS = ("c2", "c2s", "address", "addresses", "domains", "urls", "cncs", "server")
@@ -147,6 +148,19 @@ class CapeSandbox:
     def _url(self, path: str) -> str:
         return f"{self._config.cape_url}{path}"
 
+    def _request(self, method: str, url: str, **kwargs: Any) -> Any:
+        """Goi HTTP va quy moi loi mang ve ``SandboxError``.
+
+        Nho vay ``Sandbox.analyze()`` chi co mot hop dong loi duy nhat, thay vi
+        de ngoai le cua ``requests`` ro ri ra ngoai cho tung noi goi tu xu ly.
+        """
+        try:
+            return getattr(self._session, method)(url, **kwargs)
+        except SandboxError:
+            raise
+        except Exception as exc:
+            raise SandboxError(f"Khong goi duoc CAPE ({method.upper()} {url}): {exc}") from exc
+
     @staticmethod
     def _unwrap(payload: Any) -> Any:
         if isinstance(payload, Mapping) and payload.get("error"):
@@ -164,7 +178,8 @@ class CapeSandbox:
             # CAPE dung chinh tham so nay de giai nen goi nen trong may ao.
             options.append(f"password={archive_password}")
         with open(sample_path, "rb") as handle:
-            response = self._session.post(
+            response = self._request(
+                "post",
                 self._url("/apiv2/tasks/create/file/"),
                 files={"file": (sample_path.name, handle)},
                 data={"options": ",".join(options)},
@@ -176,7 +191,8 @@ class CapeSandbox:
         return _first_task_id(self._unwrap(response.json()))
 
     def status(self, task_id: int | str) -> str:
-        response = self._session.get(
+        response = self._request(
+            "get",
             self._url(f"/apiv2/tasks/status/{task_id}/"),
             headers=self._headers,
             timeout=30,
@@ -186,7 +202,8 @@ class CapeSandbox:
         return str(self._unwrap(response.json()))
 
     def fetch_report(self, task_id: int | str) -> SandboxReport:
-        response = self._session.get(
+        response = self._request(
+            "get",
             self._url(f"/apiv2/tasks/get/report/{task_id}/json/"),
             headers=self._headers,
             timeout=120,
@@ -211,8 +228,9 @@ class CapeSandbox:
                 raise TimeoutError(
                     f"CAPE task {task_id} chua xong sau {self._config.timeout}s (trang thai: {state})"
                 )
-            if self._config.poll_interval:
-                time.sleep(self._config.poll_interval)
+            # poll_interval = 0 tung lam vong lap quay 100% CPU va dap lien
+            # tuc vao REST API cua CAPE cho den khi het han.
+            time.sleep(max(self._config.poll_interval, MIN_POLL_SECONDS))
 
     def analyze(self, sample: Path | str, archive_password: str | None = None) -> SandboxReport:
         return self.wait_for_report(self.submit(sample, archive_password))

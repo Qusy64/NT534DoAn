@@ -147,3 +147,22 @@ def test_empty_report_is_handled() -> None:
     report = make_sandbox(session).wait_for_report(1)
     assert report.score == 0.0
     assert report.signatures == ()
+
+
+def test_network_failure_becomes_a_sandbox_error(tmp_path: Path) -> None:
+    """Hoi quy: loi mang cua requests tung ro ri nguyen dang ra ngoai."""
+
+    class ExplodingSession:
+        def post(self, *a, **k):
+            raise ConnectionError("mat ket noi toi CAPE")
+
+        def get(self, *a, **k):
+            raise ConnectionError("mat ket noi toi CAPE")
+
+    sample = tmp_path / "s.exe"
+    sample.write_bytes(b"MZ")
+    sandbox = make_sandbox(ExplodingSession())
+    with pytest.raises(RuntimeError, match="Khong goi duoc CAPE"):
+        sandbox.submit(sample)
+    with pytest.raises(RuntimeError, match="Khong goi duoc CAPE"):
+        sandbox.status(1)

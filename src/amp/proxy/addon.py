@@ -48,7 +48,8 @@ RISKY_EXTENSIONS = (
     ".docm", ".xls", ".xlsm", ".ppt", ".pptm", ".pdf",
 )
 
-MAX_SCAN_BYTES = 100 * 1024 * 1024
+#: Gioi han mac dinh; bi ghi de boi AMP_MAX_ARCHIVE_MB trong cau hinh.
+DEFAULT_MAX_SCAN_BYTES = 100 * 1024 * 1024
 
 
 def _filename_from(flow: Any) -> str:
@@ -79,11 +80,32 @@ class AmpAddon:
     ) -> None:
         self._settings = settings or Settings.from_env()
         self._pipeline = pipeline or build_pipeline(self._settings)
+        self._max_scan_bytes = (
+            self._settings.archive.max_archive_mb * 1024 * 1024
+        ) or DEFAULT_MAX_SCAN_BYTES
+        self._warn_about_insecure_transport()
         logger.info(
             "AMP addon san sang (sandbox=%s, ML=%s)",
             self._settings.sandbox.backend,
             "BAT" if self._pipeline.ml_enabled else "TAT",
         )
+
+    def _warn_about_insecure_transport(self) -> None:
+        """Canh bao khi mat khau nguoi dung se di qua mang khong ma hoa."""
+        sandbox = self._settings.sandbox
+        url = sandbox.cape_url if sandbox.backend == "cape" else sandbox.cuckoo_url
+        host = urlparse(url).hostname or ""
+        if url.startswith("http://") and host not in {"127.0.0.1", "localhost", "::1"}:
+            logger.warning(
+                "CANH BAO: %s dung HTTP khong ma hoa toi %s. Mat khau giai nen "
+                "cua nguoi dung se di qua mang o dang ro. Hay dung HTTPS.",
+                sandbox.backend.upper(), host,
+            )
+        if self._settings.intel.misp_url.startswith("https://") and not self._settings.intel.misp_verify_cert:
+            logger.warning(
+                "CANH BAO: dang tat kiem tra chung chi TLS cua MISP "
+                "(AMP_MISP_VERIFY_CERT=0) - de bi tan cong xen giua."
+            )
 
     # ------------------------------------------------------------------ URLs
     @property
@@ -122,16 +144,35 @@ class AmpAddon:
             return
 
         content = flow.response.content or b""
-        if not content or len(content) > MAX_SCAN_BYTES:
+        if not content:
+            return
+        if len(content) > self._max_scan_bytes:
+            # KHONG duoc cho di tiep: de nguyen phan hoi o day nghia la file
+            # khong he duoc quet, va ke tan cong chi can don file cho vuot
+            # nguong la di lot. Xep vao nhom "unscannable" nhu cac Secure Web
+            # Gateway thuong mai.
+            logger.warning(
+                "AMP: %s (%d byte) vuot gioi han quet %d byte - xep vao unscannable",
+                filename, len(content), self._max_scan_bytes,
+            )
+            self._respond(flow, 200, pages.oversize_page(filename, self._max_scan_bytes))
             return
 
         try:
             result = self._pipeline.analyse_download(
                 content, filename=filename, url=flow.request.pretty_url
             )
-        except Exception as exc:  # khong de addon lam sap mitmproxy
+        except Exception:  # khong de addon lam sap mitmproxy
+            # Chi tiet loi ghi vao log phia may chu; nguoi dung chi thay thong
+            # bao chung de khong lo duong dan / noi that thu vien.
             logger.exception("Loi khi phan tich %s", filename)
-            self._respond(flow, 500, pages.error_page(f"Loi phan tich: {exc}"))
+            self._respond(
+                flow, 502,
+                pages.error_page(
+                    "He thong khong kiem tra duoc file nay nen da tu choi tai ve. "
+                    "Vui long bao quan tri vien."
+                ),
+            )
             return
 
         logger.info("AMP: %s -> %s (%s)", filename, result.decision.value, result.summary)

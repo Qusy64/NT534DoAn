@@ -8,4 +8,4 @@
 | [03 — Cải tiến 2: archive mã hoá](03-cai-tien-2-ma-hoa-archive.md) | Phát hiện bằng header, luồng hỏi mật khẩu, phòng thủ |
 | [04 — Cải tiến 3: Machine Learning](04-cai-tien-3-machine-learning.md) | Đặt ML ở đâu và tại sao, đặc trưng, huấn luyện, kết quả |
 | [05 — Triển khai](05-trien-khai.md) | Cài đặt, cấu hình, kịch bản demo |
-| [06 — Kiểm thử & kết quả](06-kiem-thu-va-ket-qua.md) | 237 test, lỗi do e2e tìm ra, khoá API bị lộ |
+| [06 — Kiểm thử & kết quả](06-kiem-thu-va-ket-qua.md) | 250 test, 9 lỗi đã sửa sau rà soát, khoá API bị lộ |

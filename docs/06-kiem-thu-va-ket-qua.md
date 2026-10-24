@@ -4,10 +4,10 @@
 
 | Tầng | Số test | Chạy cái gì thật | Lệnh |
 |---|---|---|---|
-| **Unit** | 200 | Logic từng module, file nén thật do `zip`/`7z` tạo ra, báo cáo Cuckoo thật của đồ án | `make test-unit` |
-| **Tích hợp** | 19 | Toàn bộ pipeline với sandbox/threat-intel giả lập trong tiến trình | `make test-unit` |
+| **Unit** | 210 | Logic từng module, file nén thật do `zip`/`7z` tạo ra, báo cáo Cuckoo thật của đồ án | `make test-unit` |
+| **Tích hợp** | 22 | Toàn bộ pipeline với sandbox/threat-intel giả lập trong tiến trình | `make test-unit` |
 | **Đầu-cuối (e2e)** | 18 | **Tiến trình `mitmdump` thật**, HTTP thật, server CAPEv2 giả lập **nói đúng REST API thật** | `make test-e2e` |
-| **Tổng** | **237** | | `make test` |
+| **Tổng** | **250** | | `make test` |
 
 Độ bao phủ: **88%** (yêu cầu tối thiểu 80%).
 
@@ -87,7 +87,122 @@ thương mại: trả về **WARN** kèm lý do "không đọc được nội du
 không thể quét", thay vì ALLOW.
 Test: `test_unreadable_archive_is_flagged_unscannable_not_allowed`.
 
-## 5. Khoá API bị lộ trong mã nguồn gốc — cần xử lý
+## 5. Rà soát bằng agent chuyên trách — 9 lỗi đã sửa
+
+Sau khi code xong, mã nguồn được đưa qua hai agent rà soát độc lập
+(`security-reviewer` và `python-reviewer`). Dưới đây là những gì họ tìm ra và
+cách đã xử lý.
+
+### 5.1 CRITICAL — `zlib.error` không được bắt, gateway sập ngẫu nhiên
+
+ZipCrypto chỉ kiểm tra mật khẩu bằng **một byte**, nên khoảng **1/256** mật
+khẩu sai vẫn lọt qua bước kiểm tra. Dữ liệu giải ra khi đó là rác và tầng
+giải nén ném `zlib.error` — một ngoại lệ **không** thuộc
+`OSError`/`RuntimeError`/`ValueError`, tức là không nằm trong khối `except` cũ.
+Ngoại lệ bay thẳng ra ngoài và làm chết nguyên request của người dùng.
+
+Đây chính là nguyên nhân của một test "chập chờn" quan sát được trong lúc phát
+triển — hoá ra không phải test hỏng mà là **lỗi thật, xác suất 1/256**.
+
+**Sửa:** bắt thêm `zlib.error`, và quan trọng hơn là **bỏ hẳn cách đoán ý nghĩa
+lỗi bằng cách dò chuỗi** (`"password" in str(exc).lower()`). Nay phân loại theo
+ngữ cảnh: *đã cung cấp mật khẩu mà vẫn hỏng → coi là sai mật khẩu*. Cách này
+không vỡ khi thư viện đổi cách diễn đạt lỗi, và luôn fail-closed.
+
+Test hồi quy dùng fixture cố định `tests/fixtures/zipcrypto_collision.zip` với
+mật khẩu `wrong312` — cặp này luôn rơi đúng vào nhánh lỗi, nên test kiểm được
+**mỗi lần chạy** thay vì thỉnh thoảng mới chạm tới.
+
+### 5.2 CRITICAL — file quá lớn đi lọt mà không được quét (fail-open)
+
+Phản hồi lớn hơn 100 MB trước đây khiến `response()` `return` sớm, nghĩa là
+file **đi thẳng tới người dùng không qua bất kỳ bước quét nào**. Kẻ tấn công chỉ
+cần độn file cho vượt ngưỡng là bypass toàn bộ hệ thống. Ngoài ra biến
+`AMP_MAX_ARCHIVE_MB` được khai báo và ghi trong tài liệu nhưng **không nơi nào
+đọc** — một cấu hình chết tạo cảm giác an toàn giả.
+
+**Sửa:** vượt ngưỡng → trả trang "file quá lớn để quét" (chính sách
+*unscannable*), và `AMP_MAX_ARCHIVE_MB` nay thực sự điều khiển ngưỡng đó.
+
+### 5.3 HIGH — 7z/RAR không chặn dung lượng trong lúc giải nén
+
+Nhánh ZIP đếm từng chunk và dừng ngay khi vượt ngưỡng, nhưng 7z và RAR chỉ xem
+kích thước **khai báo trong header** rồi gọi `extractall()` một phát không kiểm
+soát — đúng thứ mà một decompression bomb khai gian header sẽ lợi dụng.
+
+**Sửa:** RAR nay giải nén theo luồng từng entry giống ZIP (chặn được giữa
+chừng). 7z — do `py7zr` không cho đọc theo luồng — kiểm tra dung lượng **thật**
+ngay sau khi giải nén và xoá sạch nếu vượt. Docstring đã sửa lại cho đúng phạm
+vi bảo vệ thay vì hứa quá.
+
+### 5.4 MEDIUM — đếm số lần nhập sai mật khẩu bị đua (race condition)
+
+`record_attempt()` là đọc–sửa–ghi không khoá. Nhiều request `POST /amp/unlock`
+song song cùng một phiên đều đọc được cùng một giá trị cũ, nên bộ đếm chỉ tăng
+**một** lần dù có 12 lần thử — giới hạn "tối đa 5 lần" bị vô hiệu hoàn toàn.
+
+**Sửa:** bọc đọc–sửa–ghi trong khoá file `fcntl.flock`.
+Test: 12 luồng cùng lúc → bộ đếm phải đúng bằng 12.
+
+### 5.5 MEDIUM — `AMP_MAX_NESTED_DEPTH` là cấu hình chết
+
+Zip lồng trong zip trước đây được xử lý như một file nhị phân thường: payload
+thật bên trong **không hề được bóc ra để quét tĩnh/ML**. Đây là kỹ thuật làm mù
+rất phổ biến.
+
+**Sửa:** pipeline nay đệ quy vào các gói nén lồng nhau cho tới
+`AMP_MAX_NESTED_DEPTH` lớp. Gói lồng có mật khẩu riêng, hoặc lồng sâu quá giới
+hạn, bị xếp vào *unscannable* (WARN) thay vì cho qua im lặng.
+
+### 5.6 MEDIUM — mặc định không kiểm tra chứng chỉ TLS của MISP
+
+`misp_verify_cert` mặc định `False` trong mã nguồn → ai quên đặt biến môi
+trường sẽ chạy với TLS không xác thực, lộ khoá MISP và cho phép kẻ xen giữa
+tiêm kết quả "sạch" giả.
+
+**Sửa:** mặc định trong mã nguồn đổi thành `True`. Phòng lab dùng chứng chỉ tự
+ký thì tắt một cách **có ý thức** bằng `AMP_MISP_VERIFY_CERT=0` trong `.env`,
+và addon in cảnh báo khi phát hiện cấu hình này.
+
+### 5.7 MEDIUM — mật khẩu người dùng đi qua HTTP không mã hoá tới sandbox
+
+CAPE cần mật khẩu để giải nén trong máy ảo, nên mật khẩu bắt buộc phải truyền
+đi. Mặc định là loopback nên an toàn, nhưng không có gì ngăn người triển khai
+trỏ `AMP_CAPE_URL` sang một máy khác qua `http://`.
+
+**Sửa:** addon in cảnh báo rõ ràng lúc khởi động nếu URL sandbox là HTTP và
+không phải loopback.
+
+### 5.8 MEDIUM — `poll_interval=0` làm vòng lặp quay 100% CPU
+
+`wait_for_report` chỉ `sleep` khi `poll_interval` khác 0, nên đặt 0 sẽ dội
+request liên tục vào REST API của CAPE. **Sửa:** kẹp sàn 1 giây.
+
+### 5.9 LOW — chuỗi lỗi nội bộ hiển thị cho người dùng
+
+Thông báo ngoại lệ (có thể chứa đường dẫn nội bộ, chi tiết thư viện) được render
+thẳng vào trang trả về trình duyệt. **Sửa:** người dùng chỉ thấy thông báo
+chung; chi tiết ghi vào log phía máy chủ. Hàm `_short()` còn lọc bỏ đường dẫn
+tuyệt đối khỏi mọi chuỗi lỗi có thể lọt ra ngoài.
+
+### Những điểm được xác nhận là KHÔNG có lỗi
+
+* **Symlink thoát thư mục trong 7z/RAR** — `py7zr` và `rarfile` tự kiểm tra
+  đích symlink; `_collect_artifacts` cũng bỏ qua symlink. Tuy vậy
+  `requirements.txt` đã được ghim sàn `py7zr>=0.21.0`, `rarfile>=4.2` vì các
+  bản cũ hơn chưa có kiểm tra này.
+* **SSRF qua tên file / URL** — URL gửi tới VirusTotal chỉ dựng từ SHA256 do hệ
+  thống tự tính; MISP nhận hash qua API của `pymisp`; URL sandbox do người vận
+  hành cấu hình. Không có đường nào để dữ liệu ngoài điều khiển đích request.
+* **Thoát ngữ cảnh thuộc tính HTML** — `html.escape()` chạy với `quote=True`
+  mặc định nên `"` và `'` đều được thoát; mọi giá trị động đều nằm trong thuộc
+  tính có dấu nháy kép.
+* **Tính bất biến** — toàn bộ dataclass đều `frozen=True`; mọi thay đổi đều qua
+  `dataclasses.replace`. Không nơi nào biến đổi tại chỗ.
+* **Quy tắc kiến trúc ML** — `amp.ml` chỉ được import trong hai nhánh trễ, cả
+  hai đều nằm sau kiểm tra `settings.ml.enabled`.
+
+## 6. Khoá API bị lộ trong mã nguồn gốc — cần xử lý
 
 Quét bảo mật trên `legacy/` tìm thấy **hai khoá thật nằm cứng trong mã**:
 
@@ -106,7 +221,7 @@ từng tồn tại ở dạng rõ trong file nộp bài**, nên phải coi là �
 Hệ thống mới đọc toàn bộ khoá từ biến môi trường qua `Settings.from_env()` —
 không còn chỗ nào nhận giá trị mặc định là khoá thật.
 
-## 6. Kết quả mô hình
+## 7. Kết quả mô hình
 
 ### Tầng tĩnh (dữ liệu thật — ClaMP, 5.210 mẫu)
 
@@ -127,11 +242,11 @@ không còn chỗ nào nhận giá trị mặc định là khoá thật.
 
 Xem phần "đọc con số một cách trung thực" trong [04](04-cai-tien-3-machine-learning.md) §4.3 và §5.3.
 
-## 7. Chạy lại toàn bộ
+## 8. Chạy lại toàn bộ
 
 ```bash
 make install-dev
 make dataset && make train-all
-make test            # 237 test
+make test            # 250 test
 make coverage        # báo cáo HTML trong htmlcov/
 ```

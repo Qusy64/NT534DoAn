@@ -74,7 +74,7 @@ python -m amp.cli scan mau.exe --json
 ## Kiểm thử
 
 ```bash
-make test        # 237 test
+make test        # 250 test
 make test-e2e    # chỉ test đầu-cuối (mitmdump thật + HTTP thật)
 make coverage    # 88%
 ```
@@ -135,7 +135,7 @@ cần thu hồi, cấp lại. Xem [docs/06](docs/06-kiem-thu-va-ket-qua.md) §5.
 
 ```
 src/amp/        mã nguồn (archive · intel · sandbox · ml · verdict · proxy)
-tests/          unit (200) · integration (19) · e2e (18)
+tests/          unit (210) · integration (22) · e2e (18)
 docs/           tài liệu cho báo cáo
 legacy/         mã nguồn + dữ liệu gốc của đồ án, để đối chiếu
 models/         mô hình đã huấn luyện (.joblib)
