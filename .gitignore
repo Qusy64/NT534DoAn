@@ -8,9 +8,15 @@ venv/
 .coverage
 htmlcov/
 coverage.xml
-data/raw/*.csv
+# Thu muc chay: sinh ra luc hoat dong, khong dua len git
 data/quarantine/
 data/extracted/
 data/reports/
+
+# Tap du lieu huan luyen: bo qua mac dinh, tru hai tap da duoc dua vao
+# repo de ket qua trong bao cao tai lap duoc ma khong can Internet.
+data/raw/*
+!data/raw/ClaMP_Integrated-5184.csv
+!data/raw/MalBehavD-V1-dataset.csv
 *.log
 .DS_Store
