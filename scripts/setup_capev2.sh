@@ -135,9 +135,17 @@ ${BOLD}Thu tu cai (chay thu cong, tung buoc)${OFF}
   4. Khoi dong dich vu:
          sudo systemctl enable --now cape cape-processor cape-web
 
-  5. Tao API token cho AMP:
-         cd /opt/CAPEv2 && poetry run python manage.py createsuperuser
-         # roi lay token o /admin/authtoken/tokenproxy/
+  5. Tao API token cho AMP (lenh chinh thuc cua CAPEv2):
+         cd /opt/CAPEv2
+         sudo -u cape poetry run python3 manage.py drf_create_token <ten_user>
+         # Neu conf/api.conf co token_auth_enabled = no thi bo qua buoc nay.
+
+  5b. Chon che do dinh tuyen mang cho may ao phan tich (conf/routing.conf):
+         none    - khong dinh tuyen gi, khong can chay Rooter (don gian nhat)
+         drop    - chan sach moi luu luong ngoai CAPE (an toan nhat)
+         inetsim - tra ve dich vu gia, ma doc tuong minh dang online
+                   (lo nhieu hanh vi nhat -> bao cao dep nhat de demo)
+         internet / tor / vpn / wireguard - co ra ngoai that, CAN THAN
 
   6. Quay lai day:
          $0 verify

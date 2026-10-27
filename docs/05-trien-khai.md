@@ -76,8 +76,26 @@ Thứ tự cài (script sẽ in lại):
 3. Tạo máy ảo Windows 10 + cài agent (**làm tay** — phải chọn ảnh, cấu hình
    mạng, chụp snapshot sạch)
 4. `sudo systemctl enable --now cape cape-processor cape-web`
-5. Tạo API token cho AMP
-6. `make cape-verify` — kiểm tra REST API trả lời, có máy ảo, AMP nối được
+5. Tạo API token cho AMP — lệnh chính thức của CAPEv2:
+   ```bash
+   cd /opt/CAPEv2
+   sudo -u cape poetry run python3 manage.py drf_create_token <tên_user>
+   ```
+   Nếu `conf/api.conf` có `token_auth_enabled = no` thì bỏ qua bước này —
+   client trong `amp/sandbox/cape.py` chạy được cả hai kiểu (chỉ gửi header
+   `Authorization: Token ...` khi `AMP_CAPE_TOKEN` có giá trị).
+6. Chọn chế độ định tuyến mạng cho máy ảo phân tích trong `conf/routing.conf`:
+
+   | Chế độ | Ý nghĩa | Dùng khi |
+   |---|---|---|
+   | `none` | Không định tuyến gì, **không cần chạy Rooter** | Đơn giản nhất, cài xong chạy luôn |
+   | `drop` | Chặn sạch mọi lưu lượng ngoài CAPE | **An toàn nhất** |
+   | `inetsim` | Trả về dịch vụ giả — mã độc tưởng mình đang online | **Tốt nhất để demo** (lộ nhiều hành vi, báo cáo đẹp) |
+   | `internet` / `tor` / `vpn` / `wireguard` | Ra Internet thật | Cẩn thận, cần được phép |
+
+   Lưu ý: ngay cả với `none`, CAPEv2 vẫn bóc được C2 từ bộ nhớ nhờ config
+   extractor — đây chính là ưu điểm so với Cuckoo (xem [02](02-cai-tien-1-cape.md) §3.2).
+7. `make cape-verify` — kiểm tra REST API trả lời, có máy ảo, AMP nối được
 
 Hỏng ở đâu thì `make cape-doctor` (kiểm tra dịch vụ, cổng, tường lửa, log).
 
