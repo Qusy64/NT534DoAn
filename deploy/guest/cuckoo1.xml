@@ -1,0 +1,113 @@
+<domain type='kvm'>
+  <name>cuckoo1</name>
+  <memory unit='MiB'>4096</memory>
+  <currentMemory unit='MiB'>4096</currentMemory>
+  <vcpu placement='static'>2</vcpu>
+
+  <os>
+    <type arch='x86_64' machine='q35'>hvm</type>
+    <!-- UEFI khong Secure Boot: Windows 11 doi UEFI, nhung Secure Boot thi
+         da duoc bo qua bang khoa LabConfig trong autounattend.xml -->
+    <loader readonly='yes' type='pflash'>/usr/share/OVMF/OVMF_CODE_4M.fd</loader>
+    <nvram template='/usr/share/OVMF/OVMF_VARS_4M.fd'>/var/lib/libvirt/qemu/nvram/cuckoo1_VARS.fd</nvram>
+    <bootmenu enable='no'/>
+  </os>
+
+  <features>
+    <acpi/>
+    <apic/>
+    <!-- Che dau dau vet KVM: ma doc hien dai doc CPUID de phat hien sandbox.
+         Day la phan "chong anti-VM" cua cai tien 1. -->
+    <kvm><hidden state='on'/></kvm>
+    <vmport state='off'/>
+    <smm state='on'/>
+  </features>
+
+  <cpu mode='host-passthrough' check='none' migratable='off'>
+    <topology sockets='1' dies='1' cores='2' threads='1'/>
+  </cpu>
+
+  <clock offset='localtime'>
+    <timer name='rtc' tickpolicy='catchup'/>
+    <timer name='pit' tickpolicy='delay'/>
+    <timer name='hpet' present='no'/>
+  </clock>
+
+  <!-- SMBIOS gia dang phan cung that: ma doc kiem tra cac chuoi nay -->
+  <sysinfo type='smbios'>
+    <bios>
+      <entry name='vendor'>American Megatrends Inc.</entry>
+      <entry name='version'>2.07</entry>
+      <entry name='date'>04/12/2023</entry>
+    </bios>
+    <system>
+      <entry name='manufacturer'>Dell Inc.</entry>
+      <entry name='product'>OptiPlex 7090</entry>
+      <entry name='version'>Not Specified</entry>
+      <entry name='serial'>7KJQ2M3</entry>
+      <entry name='family'>OptiPlex</entry>
+    </system>
+    <baseBoard>
+      <entry name='manufacturer'>Dell Inc.</entry>
+      <entry name='product'>0WMJ54</entry>
+      <entry name='version'>A01</entry>
+      <entry name='serial'>/7KJQ2M3/CN12345/</entry>
+    </baseBoard>
+  </sysinfo>
+
+  <on_poweroff>destroy</on_poweroff>
+  <on_reboot>restart</on_reboot>
+  <on_crash>destroy</on_crash>
+
+  <devices>
+    <emulator>/usr/bin/qemu-system-x86_64</emulator>
+
+    <!-- O cung dung SATA: Windows co driver san, khoi phai nap virtio-win -->
+    <disk type='file' device='disk'>
+      <driver name='qemu' type='qcow2' cache='unsafe' discard='unmap'/>
+      <source file='/var/lib/libvirt/images/cuckoo1.qcow2'/>
+      <target dev='sda' bus='sata'/>
+      <boot order='2'/>
+    </disk>
+
+    <disk type='file' device='cdrom'>
+      <driver name='qemu' type='raw'/>
+      <source file='/var/lib/libvirt/images/win11ltsc.iso'/>
+      <target dev='sdb' bus='sata'/>
+      <readonly/>
+      <boot order='1'/>
+    </disk>
+
+    <!-- Dia thu hai: autounattend.xml + provision.cmd + agent.py + Python -->
+    <disk type='file' device='cdrom'>
+      <driver name='qemu' type='raw'/>
+      <source file='/var/lib/libvirt/images/capesetup.iso'/>
+      <target dev='sdc' bus='sata'/>
+      <readonly/>
+    </disk>
+
+    <controller type='sata' index='0'/>
+    <controller type='usb' index='0' model='qemu-xhci' ports='8'/>
+    <controller type='pci' index='0' model='pcie-root'/>
+
+    <!-- Mang: virbr0 (network 'default', 192.168.122.0/24).
+         e1000e vi Windows co driver san, virtio-net thi khong. -->
+    <interface type='network'>
+      <source network='default'/>
+      <model type='e1000e'/>
+    </interface>
+
+    <serial type='pty'><target type='isa-serial' port='0'/></serial>
+    <console type='pty'><target type='serial' port='0'/></console>
+
+    <!-- VNC chi lang nghe localhost; toi xem qua duong ham SSH -->
+    <graphics type='vnc' port='5905' autoport='no' listen='127.0.0.1'/>
+    <video><model type='qxl' ram='65536' vram='65536' vgamem='16384' heads='1'/></video>
+
+    <input type='tablet' bus='usb'/>
+    <input type='mouse' bus='ps2'/>
+    <input type='keyboard' bus='ps2'/>
+
+    <memballoon model='none'/>
+  </devices>
+</domain>
