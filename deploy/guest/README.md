@@ -42,9 +42,48 @@ Phải dùng `<boot order='1'/>` ngay trong phần tử đĩa của ISO Windows.
 NVRAM của UEFI nhớ thứ tự boot cũ. Định nghĩa lại máy ảo mà giữ NVRAM thì
 vẫn hỏng như cũ: `virsh undefine cuckoo1 --nvram`.
 
-**3. ISO nhiều edition thì phải chỉ rõ cài bản nào.**
+**3. `International-Core` phải có ở CẢ hai pass, không chỉ `windowsPE`.**
+Đặt nó chỉ ở `windowsPE` thì Windows 11 vẫn dừng ở *"Is this the right country
+or region?"*. OOBE không được bỏ qua → `FirstLogonCommands` không bao giờ chạy
+→ `provision.cmd` không chạy → không có `agent.py`. Triệu chứng dễ nhầm: máy ảo
+lên mạng, cổng 135/139/445/3389 mở, nhưng cổng 8000 đóng.
+
+**4. Đừng chữa OOBE bằng registry.**
+Các khoá `HKLM\SYSTEM\Setup\OOBEInProgress=0` và
+`ChildCompletion\setup.exe=3` có tác dụng tức thời nhưng **không giữ được qua
+reboot** trên Windows 11 LTSC 2024 — khởi động lại là OOBE quay về từ đầu. Cách
+đúng là sửa `autounattend.xml` cho tử tế ngay từ đầu.
+
+**5. ISO nhiều edition thì phải chỉ rõ cài bản nào.**
 ISO LTSC Eval chứa cả `LTSC` và `LTSC N`. Thiếu khối `<InstallFrom><MetaData>`
 thì Setup dừng lại hỏi, và "cài tự động" không còn tự động.
+
+## Snapshot với UEFI — ba lớp ràng buộc
+
+CAPE revert máy ảo về snapshot sạch sau mỗi lần phân tích. Với guest UEFI thì
+vướng một chuỗi:
+
+```
+internal snapshots of a VM with pflash based firmware are not supported
+  → chuyển NVRAM sang qcow2:  qemu-img convert -f raw -O qcow2 ...
+Format mismatch: loader.format='raw' nvram.format='qcow2'
+  → chuyển CẢ loader OVMF sang qcow2
+```
+
+Kết quả: cả `<loader>` lẫn `<nvram>` đều phải `format='qcow2'`.
+
+```xml
+<loader readonly='yes' type='pflash' format='qcow2'>/var/lib/libvirt/images/OVMF_CODE_4M.qcow2</loader>
+<nvram format='qcow2'>/var/lib/libvirt/qemu/nvram/cuckoo1_VARS.qcow2</nvram>
+```
+
+Lưu ý khi định nghĩa lại domain: **define bản mới TRƯỚC rồi mới undefine bản cũ**.
+Làm ngược lại mà `defineXML` lỗi thì domain biến mất khỏi libvirt (đĩa vẫn còn,
+nhưng phải dựng lại định nghĩa).
+
+Phương án dự phòng nếu snapshot vẫn không được: dùng **backing file** — giữ
+`cuckoo1-clean.qcow2` chỉ đọc, cho máy ảo chạy trên overlay, sau mỗi lần phân
+tích xoá overlay và tạo lại. Sạch tuyệt đối, mất 1 giây.
 
 ## Chống phát hiện sandbox
 
