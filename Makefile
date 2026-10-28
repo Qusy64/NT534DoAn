@@ -7,6 +7,7 @@ export PYTHONPATH := $(SRC)
 
 .PHONY: help install install-ml install-dev dataset train-static train-dynamic \
         train-all adversarial adversarial-real ablation benchmark benchmark-ml \
+        demo demo-ml demo-list \
         cape-preflight cape-fetch \
         cape-verify cape-doctor run run-ml test test-unit test-e2e coverage info clean
 
@@ -39,6 +40,15 @@ adversarial:               ## Do do ben cua mo hinh truoc cac thu doan ne tranh
 
 adversarial-real:          ## Nhu tren nhung tren kho mau that (SAMPLES=/duong/dan)
 	$(PY) scripts/adversarial_check.py --samples-dir $(SAMPLES)
+
+demo:                      ## Demo truc tiep 14 kich ban (proxy that, khong can CAPE)
+	$(PY) scripts/demo.py
+
+demo-ml:                   ## Nhu tren nhung bat tang ML
+	$(PY) scripts/demo.py --ml
+
+demo-list:                 ## Liet ke cac kich ban demo
+	$(PY) scripts/demo.py --list
 
 ablation:                  ## Do xem bao nhieu phan cua diem so la thien lech tap du lieu
 	$(PY) scripts/ablation_static.py
