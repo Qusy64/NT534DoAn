@@ -6,32 +6,48 @@ detonate mã độc. Để ở đây để việc triển khai **tái lập đư
 
 | File | Việc |
 |---|---|
-| `cuckoo1.xml` | Định nghĩa máy ảo cho libvirt: 4 GB RAM, 2 vCPU, UEFI (OVMF), đĩa SATA, NIC `e1000e` trên `virbr0` |
+| `rebuild.sh` | **Một lệnh dựng lại toàn bộ**: ISO phụ → guest mới → cài Windows → chờ agent → snapshot → cấu hình CAPE → kiểm tra |
+| `cuckoo1.xml` | Định nghĩa máy ảo cho libvirt: 4 GB RAM, 2 vCPU, **BIOS**, đĩa SATA, NIC `e1000e` trên `virbr0` |
+| `tools/qmp.py` | Điều khiển chuột/bàn phím của guest qua QMP và chụp màn hình — để cứu khi guest kẹt |
 | `autounattend.xml` | Cài Windows **hoàn toàn tự động** — không bấm chuột |
 | `provision.cmd` | Chạy ở lần đăng nhập đầu: tắt Defender/Update/Firewall/UAC, đặt IP tĩnh, cài Python + `agent.py` |
 
-## Dựng lại từ đầu
+## Dựng lại từ đầu — một lệnh
 
 ```bash
-# 1. Tải ISO Windows 11 Enterprise LTSC Evaluation (chính thức, miễn phí 90 ngày)
-wget -O /var/lib/libvirt/images/win11ltsc.iso \
-  "https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26100.1742.240906-0331.ge_release_svc_refresh_CLIENT_LTSC_EVAL_x64FRE_en-us.iso"
-
-# 2. Dựng ISO phụ chứa answer file + agent + Python
-mkdir -p /tmp/capesetup
-cp deploy/guest/autounattend.xml deploy/guest/provision.cmd /tmp/capesetup/
-cp /opt/CAPEv2/agent/agent.py /tmp/capesetup/
-wget -O /tmp/capesetup/python-installer.exe \
-  https://www.python.org/ftp/python/3.10.11/python-3.10.11-amd64.exe
-genisoimage -J -r -V CAPESETUP -o /var/lib/libvirt/images/capesetup.iso /tmp/capesetup/
-
-# 3. Tạo đĩa + định nghĩa máy ảo
-qemu-img create -f qcow2 /var/lib/libvirt/images/cuckoo1.qcow2 40G
-virsh define deploy/guest/cuckoo1.xml
-virsh start cuckoo1
+sudo bash deploy/guest/rebuild.sh
 ```
 
-## Ba chỗ dễ sai (đã trả giá để biết)
+Khoảng 40–60 phút, không cần thao tác tay. Script tự tải ISO Windows 11
+Enterprise LTSC Evaluation (bản chính thức, miễn phí 90 ngày), dựng ISO phụ,
+cài Windows, chờ `agent.py` trả lời trên `192.168.122.105:8000`, chụp snapshot
+`snapshot1` khi máy ảo đang chạy, trỏ `kvm.conf` vào đó, rồi khởi động lại CAPE.
+
+Kẹt ở đâu thì chụp màn hình guest để xem:
+
+```bash
+sudo python3 deploy/guest/tools/qmp.py shot /tmp/s.png
+```
+
+## Vì sao BIOS chứ không phải UEFI
+
+Bản đầu dùng UEFI vì Windows 11 "đòi" UEFI. Hệ quả là một chuỗi rắc rối với
+snapshot — thứ CAPE bắt buộc cần để trả máy ảo về trạng thái sạch sau mỗi mẫu:
+
+```
+internal snapshots of a VM with pflash based firmware are not supported
+  → chuyển NVRAM sang qcow2
+Format mismatch: loader.format='raw' nvram.format='qcow2'
+  → chuyển cả loader OVMF sang qcow2
+  → ...vẫn chưa chắc libvirt 9.2 chịu
+```
+
+Với **BIOS** thì không có pflash, snapshot nội bộ chạy ngay. Windows 11 vẫn cài
+được nhờ các khoá `LabConfig` (bỏ qua TPM, Secure Boot, CPU) — cũng chính là
+cách Microsoft hỗ trợ. Sandbox không cần Secure Boot, nên đánh đổi này không
+mất gì.
+
+## Những chỗ dễ sai (đã trả giá để biết)
 
 **1. Thứ tự boot phải khai theo TỪNG thiết bị.**
 Dùng `<boot dev='cdrom'/>` chung chung với **hai** ổ CD thì UEFI có thể thử
@@ -58,7 +74,7 @@ reboot** trên Windows 11 LTSC 2024 — khởi động lại là OOBE quay về 
 ISO LTSC Eval chứa cả `LTSC` và `LTSC N`. Thiếu khối `<InstallFrom><MetaData>`
 thì Setup dừng lại hỏi, và "cài tự động" không còn tự động.
 
-## Snapshot với UEFI — ba lớp ràng buộc
+## (Lưu trữ) Snapshot với UEFI — vì sao đã bỏ
 
 CAPE revert máy ảo về snapshot sạch sau mỗi lần phân tích. Với guest UEFI thì
 vướng một chuỗi:
@@ -104,6 +120,15 @@ trong khi VirusTotal xác nhận 52/74 engine — xem
 ## Mốc xác nhận thành công
 
 ```bash
-curl -s --max-time 3 http://192.168.122.105:8000/      # agent.py trả lời
-systemctl is-active cape                                # phải là "active", không còn "activating"
+curl -s --max-time 3 http://192.168.122.105:8000/      # {"message": "CAPE Agent!", ...}
+systemctl is-active cape                                # "active", không còn "activating"
+journalctl -u cape -n 30 | grep "useable machine"       # CAPE thấy cuckoo1
 ```
+
+## Một lỗi không nằm ở guest
+
+`cape.service` từng crash liên tục với
+`Unable to bind ResultServer on 192.168.1.1:2042`. Nguyên nhân: `ip =` trong
+`/opt/CAPEv2/conf/cuckoo.conf` trỏ vào `192.168.1.1`, còn bridge thật là
+`virbr0 = 192.168.122.1`. Trông như lỗi máy ảo, thực ra là một dòng cấu hình.
+`rebuild.sh` tự đặt lại dòng này.

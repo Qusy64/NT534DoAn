@@ -6,10 +6,10 @@
 
   <os>
     <type arch='x86_64' machine='q35'>hvm</type>
-    <!-- UEFI khong Secure Boot: Windows 11 doi UEFI, nhung Secure Boot thi
-         da duoc bo qua bang khoa LabConfig trong autounattend.xml -->
-    <loader readonly='yes' type='pflash'>/usr/share/OVMF/OVMF_CODE_4M.fd</loader>
-    <nvram template='/usr/share/OVMF/OVMF_VARS_4M.fd'>/var/lib/libvirt/qemu/nvram/cuckoo1_VARS.fd</nvram>
+    <!-- BIOS (SeaBIOS), KHONG dung UEFI. Ly do: CAPE revert may ao ve snapshot
+         sau moi lan phan tich, ma libvirt khong cho snapshot noi bo khi firmware
+         la pflash (UEFI). Windows 11 van cai duoc tren BIOS nho cac khoa
+         LabConfig trong autounattend.xml. -->
     <bootmenu enable='no'/>
   </os>
 
@@ -20,7 +20,6 @@
          Day la phan "chong anti-VM" cua cai tien 1. -->
     <kvm><hidden state='on'/></kvm>
     <vmport state='off'/>
-    <smm state='on'/>
   </features>
 
   <cpu mode='host-passthrough' check='none' migratable='off'>
