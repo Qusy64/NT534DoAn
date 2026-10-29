@@ -92,3 +92,23 @@ def test_marker_lists_are_lowercase() -> None:
     assert all(m == m.lower() for m in PERSISTENCE_MARKERS)
     assert all(m == m.lower() for m in CREDENTIAL_MARKERS)
     assert all(a == a.lower() for a in INJECTION_APIS)
+
+
+# CAPEv2 that dat ten khoa summary khac Cuckoo: write_keys / files /
+# read_files / write_files (kiem chung tren 150 bao cao that, xem docs/07).
+def test_cape_write_keys_run_key_is_persistence() -> None:
+    summary = {"write_keys": [
+        "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Updater"]}
+    assert extract_behaviour_markers(summary, set())["has_persistence_regkey"] == 1.0
+
+
+def test_cape_keys_only_opened_are_not_persistence() -> None:
+    # "keys" cua CAPE la khoa chi duoc MO/DOC - doc khoa Run khong phai cai dat.
+    summary = {"keys": ["HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"]}
+    assert extract_behaviour_markers(summary, set())["has_persistence_regkey"] == 0.0
+
+
+@pytest.mark.parametrize("key", ["files", "read_files", "write_files"])
+def test_cape_file_keys_show_credential_access(key: str) -> None:
+    summary = {key: ["C:\\Users\\u\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Login Data"]}
+    assert extract_behaviour_markers(summary, set())["has_credential_access"] == 1.0

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from amp.config import SandboxConfig
-from amp.sandbox.cape import CapeSandbox
+from amp.sandbox.cape import CapeSandbox, normalise_cape_report
 from tests.fixtures.fake_http import FakeResponse, FakeSession
 
 CAPE_REPORT = {
@@ -166,3 +166,40 @@ def test_network_failure_becomes_a_sandbox_error(tmp_path: Path) -> None:
         sandbox.submit(sample)
     with pytest.raises(RuntimeError, match="Khong goi duoc CAPE"):
         sandbox.status(1)
+
+
+# Trich nguyen dang tu bao cao CAPEv2 that (bo du lieu unileon-robotics,
+# xem docs/07). Dinh dang nay khac voi dinh dang da doan luc dau:
+#   * ttps la danh sach {"signature", "ttps": [..]} chu khong phai {"ttp": ..}
+#   * configs co khoa noi bo "_associated_config_hashes" khong phai ho ma doc
+#   * C2 cua LokiBot nam trong "address" dang danh sach long nhau
+REAL_CAPE_FORMAT = {
+    "malscore": 10.0,
+    "signatures": [{"name": "antidebug_guardpages", "severity": 3}],
+    "ttps": [
+        {"signature": "antidebug_guardpages", "ttps": ["T1106"], "mbcs": ["OB0001"]},
+        {"signature": "pe_compile_timestomping", "ttps": ["T1070.006", "T1070"]},
+    ],
+    "detections": [{"family": "Emotet", "details": [{"Yara": "830b3c"}]}],
+    "CAPE": {"configs": [{
+        "LokiBot": {"address": [["http://checkvim.com/fd3/fre.php",
+                                 "http://alphastand.top/alien/fre.php"]]},
+        "_associated_config_hashes": [{"md5": "fba0e1fd"}],
+    }]},
+}
+
+
+def test_real_cape_ttps_format_is_parsed() -> None:
+    report = normalise_cape_report(7, REAL_CAPE_FORMAT)
+    assert report.ttps == ("T1106", "T1070.006", "T1070")
+
+
+def test_internal_config_keys_are_not_malware_families() -> None:
+    report = normalise_cape_report(7, REAL_CAPE_FORMAT)
+    assert report.malware_families == ("Emotet", "LokiBot")
+
+
+def test_nested_c2_address_lists_are_flattened() -> None:
+    report = normalise_cape_report(7, REAL_CAPE_FORMAT)
+    assert "http://checkvim.com/fd3/fre.php" in report.c2_indicators
+    assert "http://alphastand.top/alien/fre.php" in report.c2_indicators

@@ -58,7 +58,9 @@ def _extract_families(report: Mapping[str, Any]) -> tuple[str, ...]:
             elif isinstance(item, str):
                 families.append(item)
     for config in _cape_configs(report):
-        families.extend(k for k in config if isinstance(k, str))
+        # Khoa bat dau bang "_" (vd _associated_config_hashes) la du lieu noi bo
+        # cua CAPE, khong phai ten ho ma doc.
+        families.extend(k for k in config if isinstance(k, str) and not k.startswith("_"))
     return _as_tuple(families)
 
 
@@ -80,11 +82,17 @@ def _extract_c2(report: Mapping[str, Any]) -> tuple[str, ...]:
             for key, value in family_config.items():
                 if key.lower() not in C2_KEYS:
                     continue
-                if isinstance(value, str):
-                    found.append(value)
-                elif isinstance(value, (list, tuple)):
-                    found.extend(v for v in value if isinstance(v, str))
+                found.extend(_flatten_strings(value))
     return _as_tuple(found)
+
+
+def _flatten_strings(value: Any) -> list[str]:
+    """CAPE luu C2 khi la chuoi, khi la list, khi la list long list (LokiBot)."""
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, (list, tuple)):
+        return [s for item in value for s in _flatten_strings(item)]
+    return []
 
 
 def _extract_ttps(report: Mapping[str, Any]) -> tuple[str, ...]:
@@ -93,6 +101,9 @@ def _extract_ttps(report: Mapping[str, Any]) -> tuple[str, ...]:
     if isinstance(ttps, list):
         for item in ttps:
             if isinstance(item, Mapping):
+                # CAPEv2 that: {"signature": .., "ttps": ["T1106", ..]};
+                # ban cu / tu chinh: {"ttp": "T1055"} hoac {"id": ..}.
+                collected.extend(_flatten_strings(item.get("ttps")))
                 value = item.get("ttp") or item.get("id")
                 if isinstance(value, str):
                     collected.append(value)

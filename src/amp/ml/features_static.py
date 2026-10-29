@@ -82,16 +82,18 @@ def _has_version_info(pe) -> int:
     return 0
 
 
-def extract_static_features(path: Path | str) -> dict[str, float] | None:
-    """Doc file PE va tra ve dict dac trung; ``None`` neu khong phai PE hop le."""
+def extract_static_features(source: Path | str | bytes) -> dict[str, float] | None:
+    """Doc file PE (duong dan hoac bytes) -> dict dac trung; ``None`` neu khong phai PE.
+
+    Nhan ``bytes`` de co the cham mau ma doc that ngay trong RAM ma khong ghi ra dia.
+    """
     try:
         import pefile
     except ImportError:  # pragma: no cover - chi khi chua cai extras ML
         return None
 
-    file_path = Path(path)
     try:
-        raw = file_path.read_bytes()
+        raw = bytes(source) if isinstance(source, (bytes, bytearray)) else Path(source).read_bytes()
         pe = pefile.PE(data=raw, fast_load=True)
         pe.parse_data_directories(
             directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]]

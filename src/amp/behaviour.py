@@ -51,16 +51,22 @@ CREDENTIAL_MARKERS = (
     "wallet.dat", "\\credentials", "signons.sqlite", "formhistory.sqlite",
 )
 
+#: Ten khoa trong behavior.summary: Cuckoo 2.x truoc, CAPEv2 sau. CAPE con co
+#: "keys" (khoa chi duoc mo/doc) - co y KHONG dung cho dau hieu cai dat.
+REGKEY_WRITTEN_KEYS = ("regkey_written", "write_keys")
+FILE_TOUCHED_KEYS = ("file_opened", "file_read", "file_created",
+                     "files", "read_files", "write_files")
+
 
 def extract_behaviour_markers(
     summary: Mapping[str, Any], distinct_apis: set[str]
 ) -> dict[str, float]:
     """Ba dau hieu hanh vi, moi dau hieu ung voi mot ky thuat MITRE ATT&CK."""
-    regkeys = " ".join(str(k).lower() for k in _sequence(summary.get("regkey_written")))
+    regkeys = " ".join(
+        str(k).lower() for key in REGKEY_WRITTEN_KEYS for k in _sequence(summary.get(key))
+    )
     files_touched = " ".join(
-        str(k).lower()
-        for key in ("file_opened", "file_read", "file_created")
-        for k in _sequence(summary.get(key))
+        str(k).lower() for key in FILE_TOUCHED_KEYS for k in _sequence(summary.get(key))
     )
     return {
         # T1055 - Process Injection

@@ -109,3 +109,12 @@ def test_vector_fills_missing_feature_with_zero() -> None:
     vector = features_to_vector({"e_cblp": 7})
     assert vector[STATIC_FEATURES.index("e_cblp")] == 7.0
     assert vector[STATIC_FEATURES.index("CheckSum")] == 0.0
+
+
+def test_extract_accepts_raw_bytes_without_touching_disk(pe_file: Path) -> None:
+    # Testcase MalwareBazaar giai nen mau THAT trong RAM - khong duoc ghi ra dia.
+    assert extract_static_features(pe_file.read_bytes()) == extract_static_features(pe_file)
+
+
+def test_extract_rejects_non_pe_bytes() -> None:
+    assert extract_static_features(b"PK\x03\x04 khong phai PE") is None
