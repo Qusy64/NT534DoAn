@@ -20,3 +20,7 @@ data/raw/*
 !data/raw/MalBehavD-V1-dataset.csv
 *.log
 .DS_Store
+
+# Du lieu ngoai (EMBER2024, bao cao CAPE tu HuggingFace, mau MalwareBazaar).
+# KHONG BAO GIO dua len git: qua lon, va mot phan la MA DOC THAT.
+data/external/

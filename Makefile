@@ -7,12 +7,12 @@ export PYTHONPATH := $(SRC)
 
 .PHONY: help install install-ml install-dev dataset train-static train-dynamic \
         train-all adversarial adversarial-real ablation benchmark benchmark-ml \
-        demo demo-ml demo-list \
+        demo demo-ml demo-list install-ember tc2 tc2-fetch tc3 tc3-fetch tc4 tc4-fetch \
         cape-preflight cape-fetch \
         cape-verify cape-doctor run run-ml test test-unit test-e2e coverage info clean
 
 help:                      ## Liet ke cac lenh
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
 	  awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
 install:                   ## Cai dat ban KHONG ML (do an thuc hanh)
@@ -58,6 +58,27 @@ benchmark:                 ## So sanh luat he thong CU vs he thong MOI
 
 benchmark-ml:              ## Nhu tren nhung bat ML o he thong moi
 	$(PY) scripts/benchmark_engines.py --ml
+
+install-ember:             ## Cai them goi cho testcase EMBER2024 / tai du lieu ngoai
+	$(PY) -m pip install -r requirements-ember.txt
+
+tc2-fetch:                 ## Testcase 2: tai mau MalwareBazaar (can AMP_MB_API_KEY)
+	$(PY) scripts/fetch_malwarebazaar.py --limit 30
+
+tc2:                       ## Testcase 2: ZIP "infected" MalwareBazaar -> header, mat khau, ML tinh (trong RAM)
+	$(PY) scripts/eval_malwarebazaar.py
+
+tc3-fetch:                 ## Testcase 3: tai EMBER2024 challenge set + model LightGBM
+	$(PY) scripts/fetch_external.py ember
+
+tc3:                       ## Testcase 3: EMBER2024 - recall truoc ma doc ne tranh tai FPR 1%
+	$(PY) scripts/eval_ember2024.py
+
+tc4-fetch:                 ## Testcase 4: tai 150 bao cao CAPEv2 that (~2.4 GB)
+	$(PY) scripts/fetch_external.py hf-cape
+
+tc4:                       ## Testcase 4: luat cu vs luat moi vs ML tren bao cao CAPEv2 that
+	$(PY) scripts/eval_cape_reports.py
 
 cape-preflight:            ## Kiem tra may co du dieu kien cai CAPEv2 khong
 	./scripts/setup_capev2.sh preflight

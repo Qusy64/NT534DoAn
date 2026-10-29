@@ -47,3 +47,4 @@ Tải lại bất cứ lúc nào: `make dataset` hoặc `python scripts/fetch_da
 | `quarantine/` | File đang bị giữ trong lúc chờ người dùng nhập mật khẩu |
 | `extracted/` | Thư mục tạm khi giải nén |
 | `reports/` | Nơi đặt kho báo cáo CAPE của phòng lab (để huấn luyện lại mô hình động) |
+| `external/` | Dữ liệu testcase 2–4 (MalwareBazaar, EMBER2024, báo cáo CAPE từ HuggingFace) — tải bằng `make tc2-fetch` / `tc3-fetch` / `tc4-fetch`, xem [docs/08](../docs/08-testcase-du-lieu-ngoai.md). **Một phần là mã độc thật** |

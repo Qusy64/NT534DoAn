@@ -1,0 +1,10 @@
+# ===== Testcase 3 (EMBER2024) + tai du lieu ngoai - TUY CHON =====
+# Chi can de chay scripts/eval_ember2024.py va scripts/fetch_external.py.
+# Proxy AMP KHONG can cac goi nay.
+#   pip install -r requirements-ml.txt -r requirements-ember.txt
+-r requirements-ml.txt
+huggingface_hub>=0.24
+lightgbm>=4.0
+thrember @ git+https://github.com/FutureComputing4AI/EMBER2024.git
+# signify 0.9.x bo SignedPEFile khoi signify.authenticode -> thrember loi import.
+signify==0.8.1

@@ -4,12 +4,12 @@
 
 | Tầng | Số test | Chạy cái gì thật | Lệnh |
 |---|---|---|---|
-| **Unit** | 269 | Logic từng module, file nén thật do `zip`/`7z` tạo ra, báo cáo Cuckoo thật của đồ án | `make test-unit` |
+| **Unit** | 285 | Logic từng module, file nén thật do `zip`/`7z` tạo ra, báo cáo Cuckoo thật của đồ án | `make test-unit` |
 | **Tích hợp** | 27 | Toàn bộ pipeline với sandbox/threat-intel giả lập trong tiến trình | `make test-unit` |
 | **Đầu-cuối (e2e)** | 39 | **Tiến trình `mitmdump` thật**, HTTP thật, server CAPEv2 giả lập **nói đúng REST API thật** | `make test-e2e` |
-| **Tổng** | **335** | | `make test` |
+| **Tổng** | **351** | | `make test` |
 
-Độ bao phủ: **88%** (yêu cầu tối thiểu 80%).
+Độ bao phủ: **87%** (yêu cầu tối thiểu 80%).
 
 ```
 TOTAL                               1844 stmts   170 miss   496 branch   88%
@@ -309,7 +309,7 @@ Xem phần "đọc con số một cách trung thực" trong [04](04-cai-tien-3-m
 ```bash
 make install-dev
 make dataset && make train-all
-make test            # 335 test (~90 giây)
+make test            # 351 test (~90 giây)
 make test-e2e        # chỉ 39 test đầu-cuối
 make coverage        # báo cáo HTML trong htmlcov/
 make adversarial     # đo độ bền trước kỹ thuật né tránh
