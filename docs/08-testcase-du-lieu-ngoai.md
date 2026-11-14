@@ -9,10 +9,12 @@ sức chứng minh.
 | 2 | [MalwareBazaar](https://bazaar.abuse.ch/browse/) | abuse.ch ToS | Cải tiến 2 (ZIP mật khẩu) + ML tĩnh trên mã độc mới | Không |
 | 3 | [EMBER2024](https://github.com/FutureComputing4AI/EMBER2024) | Apache-2.0 | Phát hiện tĩnh có chịu được mã độc **né tránh** không | Có (tập test) |
 | 4 | [unileon-robotics/malware-samples](https://huggingface.co/datasets/unileon-robotics/malware-samples) | CC BY-NC-SA 4.0 | Cải tiến 1 (đọc báo cáo CAPEv2 **thật**) + luật cũ/mới/ML | Không |
+| 5 | Phần mềm thật chạy trong CAPE của nhóm | nguồn phát hành chính thức | **Tỷ lệ chặn nhầm** — thứ bốn testcase kia không đo được | **Chỉ** lành tính |
 
 > **Giới hạn chung, phải nói rõ khi báo cáo:** testcase 2 và 4 chỉ có mã độc, nên đo được
 > **tỷ lệ phát hiện (recall)** chứ không đo được tỷ lệ chặn nhầm. Một bộ luật "chặn tất cả"
-> cũng đạt 100% ở hai testcase này. Chỉ testcase 3 có cả mẫu lành tính.
+> cũng đạt 100% ở hai testcase này. Testcase 3 có sẵn cả hai loại mẫu; testcase 5 bổ sung
+> phía còn thiếu bằng phần mềm thật chạy trong sandbox của chính nhóm.
 
 ```bash
 make install-ember            # lightgbm, thrember, huggingface_hub (tuỳ chọn)
@@ -20,6 +22,11 @@ make tc3-fetch && make tc3    # ~50 MB, ~2 phút
 make tc4-fetch && make tc4    # ~2.4 GB, ~1 phút chạy
 export AMP_MB_API_KEY=...     # đăng ký miễn phí: https://auth.abuse.ch/
 make tc2-fetch && make tc2
+
+# testcase 5 — cần máy CAPE của nhóm đang chạy
+python scripts/fetch_benign_samples.py
+python scripts/cape_batch.py --dir data/external/benign --label 0
+python scripts/measure_fpr.py --malware-dir data/external/hf_cape/JSON
 ```
 
 Toàn bộ dữ liệu nằm ở `data/external/` — đã có trong `.gitignore`, **không bao giờ** đưa lên git.
@@ -87,6 +94,43 @@ nào một mình bắt được bao nhiêu mẫu:
    tầng hợp nhất — đúng mục đích nó được thiết kế. Hướng sửa: huấn luyện lại tầng động trên báo
    cáo CAPE (cần cả mẫu lành tính chạy trên máy CAPE của nhóm — `python -m amp.ml.train_dynamic
    --reports-dir data/reports`).
+
+## Testcase 5 — phần mềm thật chạy trong sandbox của nhóm (đo chặn nhầm)
+
+Bốn testcase trên đều chỉ có mã độc, nên không testcase nào trả lời được câu hỏi quan trọng nhất
+với một proxy đặt trước người dùng: **nó có chặn nhầm phần mềm thật không?** Khi máy CAPE của
+nhóm chạy được (xem [deploy/guest/README.md](../deploy/guest/README.md)), câu hỏi đó mới đo được.
+
+```bash
+python scripts/fetch_benign_samples.py                        # 20 phần mềm thật, nguồn chính thức
+python scripts/cape_batch.py --dir data/external/benign --label 0   # detonate thật trong máy ảo
+python scripts/measure_fpr.py --malware-dir data/external/hf_cape/JSON
+```
+
+`measure_fpr.py` gộp báo cáo lành tính của phòng lab với 150 báo cáo mã độc của testcase 4, rồi
+chấm **cùng một bộ báo cáo** bằng cả ba bộ quyết định — nên FPR và recall nằm trên cùng thang đo.
+
+### Phần mềm lành tính trông "độc" đến mức nào
+
+| Mẫu | Nguồn | malscore CAPE | Số lời gọi API |
+|---|---|---|---|
+| `putty.exe` | Simon Tatham | **7.0** | 1.647 |
+| `ADExplorer64.exe` | Microsoft Sysinternals | **8.0** | 1.982 |
+
+Ngưỡng chặn của luật là `malscore >= 6.0`. Cả hai mẫu này đều là phần mềm hợp pháp, tải từ trang
+phát hành chính thức, vậy mà **vượt ngưỡng** — tức là bị chặn oan. Chọn Sysinternals vào bộ mẫu
+chính vì lý do này: chúng đọc bộ nhớ tiến trình khác, liệt kê handle, truy vấn registry hệ
+thống — đúng những hành vi mà bộ luật coi là đáng ngờ.
+
+Đây là bằng chứng cho một điểm mà ba testcase kia không thể cho thấy: **con số 100% phát hiện ở
+testcase 4 không miễn phí**. Cùng bộ luật đó, khi gặp phần mềm thật, vẫn chặn nhầm.
+
+### Một hạn chế của sandbox cần nói rõ
+
+Một số mẫu cho báo cáo **rỗng** (không có lời gọi API nào): trình cài đặt có giao diện đứng chờ
+người dùng bấm nút, hoặc chương trình 32-bit không chạy. `measure_fpr.py` đếm riêng số báo cáo
+này (`empty_reports`) thay vì lẳng lặng tính chúng là "sạch" — một báo cáo rỗng không chứng minh
+được mẫu vô hại, nó chỉ cho biết sandbox chưa quan sát được gì.
 
 ## Testcase 3 — EMBER2024: mã độc né tránh
 
