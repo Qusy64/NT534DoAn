@@ -303,6 +303,30 @@ nhiêu — một câu có thể đưa thẳng vào báo cáo và bảo vệ đư
 
 Code: [`src/amp/ml/calibration.py`](../src/amp/ml/calibration.py).
 
+### Ngưỡng suy từ tập huấn luyện không tối ưu cho dữ liệu thật
+
+Ngưỡng chặn 0,80 được suy từ ràng buộc FPR 1% **trên tập MalBehavD** — đúng về phương pháp.
+Nhưng khi chạy trên báo cáo CAPE thật, phân bố xác suất dịch xuống, nên cùng một ngưỡng lại
+quá bảo thủ:
+
+| Ngưỡng | ML bắt được (140 mã độc CAPE) | ML chặn nhầm (3 phần mềm thật) |
+|---|---|---|
+| 0,20 | 85% | 0/3 |
+| 0,30 | 76% | 0/3 |
+| 0,50 | 66% | 0/3 |
+| **0,80** *(đang dùng)* | **31%** | **0/3** |
+
+Xác suất cao nhất trong ba phần mềm lành tính là **0,058**. Nhìn bảng thì có vẻ nên hạ ngưỡng
+xuống 0,30 để bắt gấp đôi mà không chặn nhầm thêm.
+
+**Nhưng không được làm vậy.** Ba mẫu lành tính là quá ít để đặt ngưỡng — làm thế là lặp lại đúng
+sai lầm đã phát hiện ở bộ luật: *chọn ngưỡng trên dữ liệu không có đủ mẫu lành tính*. Ngưỡng 0,80
+tuy không tối ưu cho CAPE nhưng ít nhất được suy từ 1.285 mẫu lành tính của MalBehavD.
+
+Điều kiện để chỉnh đúng: chạy vài chục phần mềm thật qua máy CAPE để có phân bố lành tính **cùng
+miền**, rồi mới chọn lại ngưỡng theo FPR mục tiêu. Công cụ thu thập đã sẵn
+(`scripts/fetch_benign_samples.py` + `scripts/cape_batch.py`).
+
 ## 7. Độ bền trước kỹ thuật né tránh
 
 Một mô hình đạt 99% vẫn vô dụng nếu kẻ tấn công chỉ cần sửa vài byte header là
