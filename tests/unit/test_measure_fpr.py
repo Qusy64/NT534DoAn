@@ -95,3 +95,26 @@ def test_empty_report_is_flagged_as_unusable(mod, tmp_path: Path) -> None:
     corpus = make_corpus(tmp_path, [("1.json", 0, report())])
     result = mod.measure(corpus, corpus / "labels.csv")
     assert result["empty_reports"] == 1
+
+
+def test_extra_malware_dir_is_merged(mod, tmp_path: Path) -> None:
+    """Bao cao ma doc (testcase 4) gop voi bao cao lanh tinh cua lab.
+
+    Can thiet vi mot ben chi co ma doc, ben kia chi co phan mem that; chi khi
+    gop lai moi cham duoc ca hai chieu tren cung mot thang do.
+    """
+    corpus = make_corpus(tmp_path, [("1.json", 0, report(malscore=0.3))])
+    evil = tmp_path / "evil"
+    evil.mkdir()
+    (evil / "a.json").write_text(json.dumps(report(malscore=9.0, severities=(3,))))
+    (evil / "b.json").write_text(json.dumps(report(malscore=0.1)))
+    result = mod.measure(corpus, corpus / "labels.csv", malware_dir=evil)
+    assert result["n_benign"] == 1 and result["n_malicious"] == 2
+    assert result["rules"]["recall"] == pytest.approx(0.5)
+    assert result["rules"]["fpr"] == pytest.approx(0.0)
+
+
+def test_extra_malware_dir_missing_is_ignored(mod, tmp_path: Path) -> None:
+    corpus = make_corpus(tmp_path, [("1.json", 0, report())])
+    result = mod.measure(corpus, corpus / "labels.csv", malware_dir=tmp_path / "khong-co")
+    assert result["n_malicious"] == 0

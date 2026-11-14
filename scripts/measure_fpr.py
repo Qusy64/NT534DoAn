@@ -49,7 +49,19 @@ def _build_ml():
         return None
 
 
-def measure(reports_dir: Path, labels_csv: Path) -> dict:
+def _iter_sources(reports_dir: Path, labels_csv: Path, malware_dir: Path | None):
+    """Sinh (duong dan bao cao, nhan, ten mau) tu labels.csv va thu muc ma doc."""
+    with open(labels_csv, newline="", encoding="utf-8") as handle:
+        for row in csv.DictReader(handle):
+            name = (row.get("report") or "").strip()
+            if name:
+                yield reports_dir / name, row.get("label", "0"), row.get("sample", name)
+    if malware_dir and malware_dir.is_dir():
+        for path in sorted(malware_dir.glob("*.json")):
+            yield path, "1", path.name
+
+
+def measure(reports_dir: Path, labels_csv: Path, malware_dir: Path | None = None) -> dict:
     rules = RuleBasedEngine()
     ml = _build_ml()
     engines = {"legacy": None, "rules": rules}
@@ -60,36 +72,40 @@ def measure(reports_dir: Path, labels_csv: Path) -> dict:
     n_benign = n_malicious = failures = empty = 0
     rows: list[dict] = []
 
-    with open(labels_csv, newline="", encoding="utf-8") as handle:
-        for row in csv.DictReader(handle):
-            path = reports_dir / (row.get("report") or "")
-            if not path.is_file():
-                continue
+    for path, raw_label, sample in _iter_sources(reports_dir, labels_csv, malware_dir):
+        if not path.is_file():
+            continue
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+            report = normalise_cape_report(path.name, raw)
+            label = int(raw_label)
+        except (ValueError, KeyError, OSError):
+            failures += 1
+            continue
+
+        api_calls = sum(extract_api_counts(report).values())
+        if api_calls == 0:
+            empty += 1
+        if label:
+            n_malicious += 1
+        else:
+            n_benign += 1
+
+        record = {"report": path.name, "sample": sample, "label": label,
+                  "malscore": report.score, "signatures": len(report.signatures),
+                  "api_calls": api_calls}
+        for name, engine in engines.items():
             try:
-                raw = json.loads(path.read_text(encoding="utf-8", errors="replace"))
-                report = normalise_cape_report(row["report"], raw)
-                label = int(row["label"])
-            except (ValueError, KeyError, OSError):
-                failures += 1
-                continue
-
-            api_calls = sum(extract_api_counts(report).values())
-            if api_calls == 0:
-                empty += 1
-            if label:
-                n_malicious += 1
-            else:
-                n_benign += 1
-
-            record = {"report": row["report"], "sample": row.get("sample", ""),
-                      "label": label, "malscore": report.score,
-                      "signatures": len(report.signatures), "api_calls": api_calls}
-            for name, engine in engines.items():
                 hit = (legacy_analyze_report(raw).label == "Malicious" if engine is None
                        else _blocked(engine, report))
-                counts[name]["tp" if label else "fp"] += int(hit)
-                record[name] = "block" if hit else "allow"
-            rows.append(record)
+            except Exception:
+                # Luat cu sap khi bao cao thieu khoa 'signatures' - chinh loi
+                # da ghi o docs/07. Tinh la KHONG chan (fail-open), dung nhu
+                # he thong cu hanh xu tren proxy.
+                hit = False
+            counts[name]["tp" if label else "fp"] += int(hit)
+            record[name] = "block" if hit else "allow"
+        rows.append(record)
 
     result = {"n_benign": n_benign, "n_malicious": n_malicious,
               "failures": failures, "empty_reports": empty, "rows": rows}
@@ -111,6 +127,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--reports-dir", type=Path, default=DEFAULT_DIR)
     parser.add_argument("--labels", type=Path)
+    parser.add_argument("--malware-dir", type=Path,
+                        help="thu muc bao cao TOAN ma doc, gop them de do recall")
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
 
@@ -121,7 +139,7 @@ def main() -> int:
               file=sys.stderr)
         return 1
 
-    result = measure(args.reports_dir, labels)
+    result = measure(args.reports_dir, labels, args.malware_dir)
     n = result["n_benign"] + result["n_malicious"]
     print(f"\n{n} bao cao CAPE tu phong lab"
           f"  ({result['n_benign']} lanh tinh, {result['n_malicious']} ma doc)")
