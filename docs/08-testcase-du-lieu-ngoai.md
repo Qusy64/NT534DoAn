@@ -117,14 +117,16 @@ chấm **cùng một bộ báo cáo** bằng cả ba bộ quyết định — n�
 | `ADExplorer64.exe` | Microsoft Sysinternals | **8.0** | 1.982 | **có** |
 | `AccessEnum.exe` | Microsoft Sysinternals | **8.0** | 1.434 | **có** |
 | `Autologon64.exe` | Microsoft Sysinternals | **8.0** | 1.284 | **có** |
-| `putty.exe` | Simon Tatham | 7.0 | 1.647 | có |
+
+(`putty.exe` cũng đạt malscore 7.0 với 1.647 lời gọi API, nhưng nó được nộp thủ công lúc kiểm
+tra máy ảo nên **không** nằm trong bộ 8 mẫu đo bên dưới.)
 
 Ngưỡng chặn của luật là `malscore >= 6.0`. Tất cả đều là phần mềm hợp pháp tải từ trang phát hành
 chính thức, vậy mà **vượt ngưỡng**. Chọn Sysinternals vào bộ mẫu chính vì lý do này: chúng đọc bộ
 nhớ tiến trình khác, liệt kê handle, truy vấn registry hệ thống — đúng những hành vi mà bộ luật
 coi là đáng ngờ.
 
-Kết quả trên 8 mẫu lành tính chạy được + 150 báo cáo mã độc:
+Kết quả trên 8 mẫu lành tính + 150 báo cáo mã độc:
 
 | Bộ quyết định | Chặn nhầm (FPR) | Phát hiện (recall) |
 |---|---|---|
@@ -132,9 +134,14 @@ Kết quả trên 8 mẫu lành tính chạy được + 150 báo cáo mã độc
 | Luật mới | 37,5% | 100% |
 | ML | 37,5% | 100% |
 
-**Hạn chế phải nói rõ:** 8 mẫu là quá ít để kết luận con số 37,5% chính xác — mỗi mẫu phải chạy
-thật 4–5 phút trong máy ảo. Nhưng chiều hướng thì rõ và lặp lại được: phần mềm hệ thống hợp pháp
-bị chấm điểm ngang mã độc.
+**Con số thật còn tệ hơn 37,5%.** Trong 8 mẫu, chỉ **3 mẫu thực sự chạy được** trong máy ảo;
+5 mẫu còn lại cho báo cáo rỗng (trình cài đặt đứng chờ bấm nút, bản 32-bit không chạy). Chúng
+được cho qua không phải vì hệ thống đánh giá đúng mà vì **không có gì để đánh giá**. Trên 3 mẫu
+quan sát được, tỷ lệ chặn nhầm là **3/3**.
+
+**Hạn chế phải nói rõ:** 3 mẫu là quá ít để kết luận một con số chính xác — mỗi mẫu phải chạy
+thật 4–5 phút trong máy ảo. Nhưng chiều hướng thì rõ: phần mềm quản trị hợp pháp bị chấm điểm
+ngang mã độc.
 
 Đây là bằng chứng cho một điểm mà ba testcase kia không thể cho thấy: **con số 100% phát hiện ở
 testcase 4 không miễn phí**. Cùng bộ luật đó, khi gặp phần mềm thật, vẫn chặn nhầm.
