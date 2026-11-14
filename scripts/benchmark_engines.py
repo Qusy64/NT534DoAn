@@ -135,6 +135,8 @@ def main() -> int:
     parser.add_argument("--labels", type=Path)
     parser.add_argument("--ml", action="store_true", help="bat ML o he thong moi")
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--out", type=Path, default=REPO / "data" / "benchmark_results.json",
+                        help="ghi ket qua ra file de bang trinh bay doc lai")
     args = parser.parse_args()
 
     cases = (
@@ -186,6 +188,11 @@ def main() -> int:
         print(f"  {name:<14} bat dung {c['TP']}/{c['TP'] + c['FN']} ma doc, "
               f"chan nham {c['FP']}/{c['FP'] + c['TN']} file lanh, "
               f"bo lot {c['FN']}")
+
+    if args.out:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps({"cases": details, "counts": counts,
+                                        "ml": bool(args.ml)}, indent=1, ensure_ascii=False))
 
     crashed = [d for d in details if d["legacy_crashed"]]
     if crashed:

@@ -7,7 +7,7 @@ export PYTHONPATH := $(SRC)
 
 .PHONY: help install install-ml install-dev dataset train-static train-dynamic \
         train-all adversarial adversarial-real ablation benchmark benchmark-ml \
-        demo demo-ml demo-list install-ember tc2 tc2-fetch tc3 tc3-fetch tc4 tc4-fetch tc5 tc5-fetch tc5-run \
+        demo demo-ml demo-list install-ember tc2 tc2-fetch tc3 tc3-fetch tc4 tc4-fetch tc5 tc5-fetch tc5-run dashboard dashboard-html \
         cape-preflight cape-fetch \
         cape-verify cape-doctor run run-ml test test-unit test-e2e coverage info clean
 
@@ -79,6 +79,12 @@ tc4-fetch:                 ## Testcase 4: tai 150 bao cao CAPEv2 that (~2.4 GB)
 
 tc4:                       ## Testcase 4: luat cu vs luat moi vs ML tren bao cao CAPEv2 that
 	$(PY) scripts/eval_cape_reports.py
+
+dashboard:                 ## Bang trinh bay cho seminar / quay video (web)
+	$(PY) scripts/demo_dashboard.py
+
+dashboard-html:            ## Xuat bang trinh bay ra file HTML tinh
+	$(PY) scripts/demo_dashboard.py --once bang-trinh-bay.html
 
 tc5-fetch:                 ## Testcase 5: tai 20 phan mem that (mau lanh tinh)
 	$(PY) scripts/fetch_benign_samples.py
