@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bang trinh bay AMP</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&amp;family=IBM+Plex+Mono:wght@400;600&amp;display=swap">
+<style>
+:root{
+  color-scheme: light;
+  --ground:#f5f7f8; --panel:#ffffff; --sunk:#eef1f3;
+  --line:#d8dee2; --line-soft:#e7ebee;
+  --ink:#0e1519; --ink-dim:#55646e; --ink-faint:#7d8c96;
+  --accent:#0d6e6b; --accent-soft:#d9eceb;
+  --danger:#a3271d; --danger-soft:#f6e1de;
+  --warn:#8a5a09; --ok:#1f6b3a; --ok-soft:#dcefe2;
+  --sans:"Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme: dark;
+    --ground:#0c1114; --panel:#141b20; --sunk:#101619;
+    --line:#2a343a; --line-soft:#212a30;
+    --ink:#e6ecef; --ink-dim:#9aa9b2; --ink-faint:#71818b;
+    --accent:#4ec6bd; --accent-soft:#11302f;
+    --danger:#e8766a; --danger-soft:#331916;
+    --warn:#dba44a; --ok:#62c285; --ok-soft:#142c1d;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme: dark;
+  --ground:#0c1114; --panel:#141b20; --sunk:#101619;
+  --line:#2a343a; --line-soft:#212a30;
+  --ink:#e6ecef; --ink-dim:#9aa9b2; --ink-faint:#71818b;
+  --accent:#4ec6bd; --accent-soft:#11302f;
+  --danger:#e8766a; --danger-soft:#331916;
+  --warn:#dba44a; --ok:#62c285; --ok-soft:#142c1d;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--ground); color:var(--ink); font-family:var(--sans);
+  font-size:15px; line-height:1.65; -webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px; margin:0 auto; padding-block:40px 72px;
+  padding-left:20px; padding-right:20px}
+.eyebrow{font-size:11.5px; letter-spacing:.14em; text-transform:uppercase;
+  color:var(--ink-faint); font-weight:600; margin:0 0 10px}
+h1{font-size:clamp(28px,5vw,40px); font-weight:800; letter-spacing:-.02em;
+  margin:0 0 12px; text-wrap:balance; line-height:1.15}
+.lede{font-size:17px; color:var(--ink-dim); max-width:62ch; margin:0 0 36px}
+h2{font-size:13px; letter-spacing:.1em; text-transform:uppercase; font-weight:700;
+  color:var(--ink-faint); margin:52px 0 16px; padding-bottom:10px;
+  border-bottom:1px solid var(--line-soft)}
+.kpis{display:grid; gap:1px; grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+  background:var(--line-soft); border:1px solid var(--line-soft);
+  border-radius:12px; overflow:hidden}
+.kpi{background:var(--panel); padding:22px 20px}
+.kpi .n{font-family:var(--mono); font-size:34px; font-weight:600; letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums; line-height:1.1; display:block}
+.kpi .k{font-size:13px; font-weight:600; margin:8px 0 3px}
+.kpi .d{font-size:12.5px; color:var(--ink-dim); line-height:1.5}
+.kpi.good .n{color:var(--ok)} .kpi.bad .n{color:var(--danger)} .kpi.mid .n{color:var(--warn)}
+.flow{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0; padding:0}
+.flow li{list-style:none; background:var(--panel); border:1px solid var(--line);
+  border-radius:7px; padding:7px 12px; font-size:13.5px; display:flex; gap:7px; align-items:center}
+.flow li .num{font-family:var(--mono); font-size:11px; color:var(--ink-faint)}
+.flow .arrow{color:var(--ink-faint)}
+.flow li.hit{border-color:var(--accent); background:var(--accent-soft)}
+.tcs,.models{display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.tc{background:var(--panel); border:1px solid var(--line); border-radius:11px;
+  padding:18px 18px 16px; display:flex; flex-direction:column}
+.tc.focus{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset}
+.tc .top{display:flex; justify-content:space-between; align-items:baseline; gap:10px}
+.tc .id{font-family:var(--mono); font-size:11.5px; color:var(--ink-faint); white-space:nowrap}
+.tc h3{font-size:15.5px; font-weight:700; margin:2px 0 0; letter-spacing:-.01em; text-wrap:balance}
+.tc .job{font-size:13px; color:var(--ink-dim); margin:4px 0 14px}
+.pill{display:inline-block; font-size:11px; font-weight:600; padding:2px 9px;
+  border-radius:999px; white-space:nowrap}
+.pill.run{background:var(--ok-soft); color:var(--ok)}
+.pill.idle{background:var(--sunk); color:var(--ink-faint)}
+dl{margin:0; display:grid; grid-template-columns:1fr auto; gap:0 14px; font-size:13.5px}
+dt{color:var(--ink-dim); padding:5px 0; border-top:1px solid var(--line-soft)}
+dd{margin:0; padding:5px 0; border-top:1px solid var(--line-soft); text-align:right;
+  font-family:var(--mono); font-variant-numeric:tabular-nums; font-size:13px}
+dt:first-of-type, dd:first-of-type{border-top:0}
+.tc .foot{font-size:12.5px; color:var(--ink-faint); margin-top:14px; padding-top:11px;
+  border-top:1px solid var(--line-soft)}
+.alarm{margin-top:14px; background:var(--danger-soft); border-left:3px solid var(--danger);
+  border-radius:0 7px 7px 0; padding:11px 13px}
+.alarm b{display:block; font-size:12px; color:var(--danger); margin-bottom:6px;
+  letter-spacing:.03em; text-transform:uppercase}
+.alarm .row{display:flex; justify-content:space-between; gap:10px; font-size:13px; padding:2px 0}
+.alarm .row span:last-child{font-family:var(--mono); font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto; border:1px solid var(--line); border-radius:11px; background:var(--panel)}
+table{border-collapse:collapse; width:100%; font-size:13.5px; min-width:440px}
+th,td{padding:10px 16px; text-align:left; border-bottom:1px solid var(--line-soft)}
+th{font-size:11.5px; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-faint);
+  font-weight:600; background:var(--sunk)}
+td:not(:first-child){font-family:var(--mono); font-variant-numeric:tabular-nums; text-align:right}
+tbody tr:last-child td{border-bottom:0}
+.bar{display:inline-block; height:6px; border-radius:3px; background:var(--accent);
+  vertical-align:middle; margin-right:8px; min-width:2px}
+.bar.weak{background:var(--warn)}
+.note{font-size:13px; color:var(--ink-dim); background:var(--panel); border:1px solid var(--line);
+  border-left:3px solid var(--warn); border-radius:0 9px 9px 0; padding:13px 15px; margin:16px 0 0}
+.steps{counter-reset:s; list-style:none; padding:0; margin:0; display:grid; gap:11px}
+.steps li{counter-increment:s; background:var(--panel); border:1px solid var(--line);
+  border-radius:10px; padding:15px 17px 15px 52px; position:relative}
+.steps li::before{content:counter(s); position:absolute; left:16px; top:15px;
+  width:23px; height:23px; border-radius:50%; background:var(--accent); color:var(--ground);
+  font-family:var(--mono); font-size:12px; font-weight:600; display:grid; place-items:center}
+.steps b{display:block; font-size:14.5px; margin-bottom:3px}
+.steps p{margin:0; font-size:13.5px; color:var(--ink-dim)}
+code{font-family:var(--mono); font-size:12.5px; background:var(--sunk);
+  border:1px solid var(--line-soft); border-radius:5px; padding:1.5px 6px; color:var(--accent)}
+pre{font-family:var(--mono); font-size:12.5px; background:var(--sunk); color:var(--ink);
+  border:1px solid var(--line-soft); border-radius:8px; padding:11px 13px; margin:9px 0 0;
+  overflow-x:auto; line-height:1.7}
+footer{margin-top:56px; padding-top:18px; border-top:1px solid var(--line-soft);
+  font-size:12.5px; color:var(--ink-faint)}
+@media (max-width:520px){.kpi .n{font-size:29px}}
+</style></head><body>
+<div class="wrap">
+
+<p class="eyebrow">NT534 &middot; Nhom 10 &middot; Do an mon hoc</p>
+<h1>Advanced Malware Protection</h1>
+<p class="lede">Proxy MITM quet moi file nguoi dung tai ve: doc header file nen, hoi mat khau khi can,
+cho no trong sandbox CAPEv2, roi cham diem bang luat hoac Machine Learning.
+Moi con so duoi day doc tu ket qua that da chay, khong co so minh hoa.</p>
+
+<div class="kpis"><div class="kpi good"><span class="n">100.0%</span><div class="k">Phat hien ma doc</div><div class="d">tren bao cao CAPEv2 that</div></div><div class="kpi bad"><span class="n">37.5%</span><div class="k">Chan nham phan mem that</div><div class="d">3 phan mem hop phap bi chan</div></div><div class="kpi mid"><span class="n">54.1%</span><div class="k">Truoc ma doc ne tranh</div><div class="d">cung mo hinh dat 96.1% tren mau thuong</div></div></div>
+
+<h2>Luong xu ly mot file tai ve</h2>
+<ul class="flow">
+<li><span class="num">1</span>Proxy MITM</li><span class="arrow">&rarr;</span>
+<li class="hit"><span class="num">2</span>Doc header, giai nen</li><span class="arrow">&rarr;</span>
+<li><span class="num">3</span>Threat intel</li><span class="arrow">&rarr;</span>
+<li><span class="num">4</span>ML tinh (PE)</li><span class="arrow">&rarr;</span>
+<li class="hit"><span class="num">5</span>CAPEv2 cho no</li><span class="arrow">&rarr;</span>
+<li><span class="num">6</span>ML dong + luat</li><span class="arrow">&rarr;</span>
+<li><span class="num">7</span>Chan / Canh bao / Cho qua</li>
+</ul>
+<div class="note">Hai buoc to dam la phan cai tien so voi do an cu: xu ly file nen co mat khau,
+va thay Cuckoo bang CAPEv2. Tang Machine Learning bat tat duoc bang <code>AMP_ML_ENABLED</code> &mdash;
+tat thi toan he thong chay khong can scikit-learn.</div>
+
+<h2>Cau hinh dang chay</h2>
+<article class="tc"><dl><dt>ML</dt><dd>TAT</dd><dt>Sandbox</dt><dd>cape</dd><dt>CAPE</dt><dd>(chua dat AMP_CAPE_URL)</dd><dt>Nguong chan ML</dt><dd>0.80</dd></dl></article>
+
+<h2>Nam testcase</h2>
+<div class="tcs"><article class="tc"><div class="top"><span class="id">TESTCASE 1</span><span class="pill run">da chay</span></div><h3>Du lieu cua chinh do an cu</h3><p class="job">Doi chieu truc dien he thong CU vs MOI</p><dl><dt>he thong CU</dt><dd>bat 1/3 ma doc, bo lot 2</dd><dt>he thong MOI</dt><dd>bat 3/3 ma doc, bo lot 0</dd><dt>Luat cu nem ngoai le</dt><dd>2/3 mau</dd></dl><p class="foot">Chay lai bang: make benchmark</p></article><article class="tc"><div class="top"><span class="id">TESTCASE 2</span><span class="pill idle">chua chay</span></div><h3>MalwareBazaar - ZIP mat khau &quot;infected&quot;</h3><p class="job">Cai tien 2: doc header, thu mat khau, cham ML tinh</p><dl><dt>chua co so lieu</dt><dd>—</dd></dl><p class="foot">Can API key MalwareBazaar (mien phi tai auth.abuse.ch).</p></article><article class="tc"><div class="top"><span class="id">TESTCASE 3</span><span class="pill run">da chay</span></div><h3>EMBER2024 - ma doc NE TRANH</h3><p class="job">Phat hien tinh chiu duoc den dau</p><dl><dt>ROC-AUC tap test</dt><dd>0.9981</dd><dt>Recall tap test</dt><dd>96.1%</dd><dt>Recall tap challenge</dt><dd>54.1%</dd><dt>tai FPR thuc</dt><dd>1.0%</dd></dl><p class="foot">Tap challenge: mau qua mat duoc phan lon antivirus.</p></article><article class="tc"><div class="top"><span class="id">TESTCASE 4</span><span class="pill run">da chay</span></div><h3>150 bao cao CAPEv2 that (HuggingFace)</h3><p class="job">Doc bao cao CAPE that - cai tien 1</p><dl><dt>Luat CU - phat hien</dt><dd>150/150 (100.0%)</dd><dt>Luat MOI - phat hien</dt><dd>150/150 (100.0%)</dd><dt>ML - phat hien</dt><dd>150/150 (100.0%)</dd></dl><p class="foot">Chi co ma doc -&gt; chi do duoc recall.</p></article><article class="tc focus"><div class="top"><span class="id">TESTCASE 5</span><span class="pill run">da chay</span></div><h3>Phan mem THAT chay trong CAPE cua nhom</h3><p class="job">Ty le chan nham - thu bon testcase kia khong do duoc</p><dl><dt>Chan nham (FPR)</dt><dd>37.5%</dd><dt>Phat hien (recall)</dt><dd>100.0%</dd><dt>So mau</dt><dd>8 lanh tinh + 150 ma doc</dd><dt>Bao cao rong</dt><dd>15</dd></dl><div class="alarm"><b>Phan mem lanh tinh bi chan oan</b><div class="row"><span>ADExplorer64.exe</span><span>malscore 8.0</span></div><div class="row"><span>AccessEnum.exe</span><span>malscore 8.0</span></div><div class="row"><span>Autologon64.exe</span><span>malscore 8.0</span></div></div><p class="foot">Gop bao cao lanh tinh cua lab voi 150 bao cao ma doc.</p></article></div>
+
+<h2>Tin hieu nao that su bat duoc ma doc</h2>
+<div class="scroll"><table>
+<thead><tr><th>Tin hieu dung mot minh</th><th>Bat duoc</th><th>Chi rieng no bat</th></tr></thead>
+<tbody><tr><td>Co signature muc 3 (luat cu)</td><td><span class="bar weak" style="width:72px"></span>150/150</td><td>28</td></tr><tr><td>Diem CAPE &gt;= 6,0</td><td><span class="bar" style="width:56px"></span>116/150</td><td>0</td></tr><tr><td>CAPE goi ten ho ma doc / trich C2</td><td><span class="bar" style="width:42px"></span>87/150</td><td>0</td></tr><tr><td>ML dong, xac suat &gt;= 0,80</td><td><span class="bar" style="width:27px"></span>56/150</td><td>0</td></tr><tr><td>Tu 2 dau hieu hanh vi tro len</td><td><span class="bar" style="width:9px"></span>19/150</td><td>0</td></tr></tbody></table></div>
+<div class="note">Cot cuoi moi la cot dang doc: mot tin hieu bat duoc nhieu mau nhung khong mau nao
+<em>chi</em> nho no thi khong dong gop gi them. Nguoc lai, tin hieu nao co so o cot nay thi chinh no
+quyet dinh - va cung chinh no gay ra ty le chan nham.</div>
+
+<h2>Hai mo hinh Machine Learning</h2>
+<div class="models"><article class="tc"><div class="top"><span class="id">Tang TINH</span></div><h3>PE header, cham truoc khi cho no</h3><dl><dt>Thuat toan</dt><dd>RandomForestClassifier</dd><dt>So mau</dt><dd>5210</dd><dt>So dac trung</dt><dd>66</dd><dt>Do chinh xac</dt><dd>0.9933</dd><dt>ROC-AUC</dt><dd>0.9994</dd><dt>Hieu chuan</dt><dd>sigmoid</dd></dl></article><article class="tc"><div class="top"><span class="id">Tang DONG</span></div><h3>hanh vi, cham sau khi cho no</h3><dl><dt>Thuat toan</dt><dd>GradientBoostingClassifier</dd><dt>So mau</dt><dd>2570</dd><dt>So dac trung</dt><dd>160</dd><dt>Do chinh xac</dt><dd>0.9533</dd><dt>ROC-AUC</dt><dd>0.9789</dd><dt>Hieu chuan</dt><dd>none</dd></dl></article></div>
+
+<h2>Trinh tu demo</h2>
+<ol class="steps">
+<li><b>14 kich ban tu dong</b>
+<p>Proxy chay that, khong can may CAPE. Moi kich ban in ra quyet dinh va ly do.</p>
+<pre>make demo          # che do luat
+make demo-ml       # che do Machine Learning</pre></li>
+
+<li><b>Demo qua trinh duyet &mdash; nhin dung giao dien nguoi dung thay</b>
+<p>Tro trinh duyet qua proxy <code>127.0.0.1:8080</code>, cai chung chi tai <code>mitm.it</code>,
+roi tai mot file nen co mat khau. Trang hoi mat khau, trang chan va trang canh bao
+deu la giao dien that cua he thong.</p>
+<pre>make run</pre></li>
+
+<li><b>Xem sandbox lam viec</b>
+<p>Mo giao dien web CAPEv2, nop mot mau va xem bao cao: tien trinh, loi goi API,
+anh man hinh, ket noi mang.</p></li>
+
+<li><b>Chung minh bang so</b>
+<p>Chay lai tung testcase de so lieu hien ra truoc mat nguoi xem.</p>
+<pre>make tc3    # EMBER2024 - ma doc ne tranh
+make tc4    # 150 bao cao CAPE that
+make tc5    # ty le chan nham</pre></li>
+
+<li><b>Diem nhan khi ket luan</b>
+<p>He thong bat duoc toan bo ma doc nhung van chan nham phan mem hop phap.
+Do la danh doi that cua mot proxy dat truoc nguoi dung, va la ly do tang
+Machine Learning duoc tach ra de bat tat duoc.</p></li>
+</ol>
+
+<footer>Chay lai bang <code>make dashboard</code>. Bang nay chi doc ket qua co san:
+testcase nao chua chay thi hien "chua chay" chu khong bia so.</footer>
+
+</div></body></html>

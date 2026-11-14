@@ -11,3 +11,4 @@
 | [06 — Kiểm thử & kết quả](06-kiem-thu-va-ket-qua.md) | 351 test, các lỗi đã sửa sau rà soát, khoá API bị lộ |
 | [07 — Đối chiếu cũ/mới](07-doi-chieu-cu-moi.md) | Bằng chứng hệ thống mới tốt hơn, trên dữ liệu thật của đồ án cũ |
 | [08 — Testcase dữ liệu ngoài](08-testcase-du-lieu-ngoai.md) | MalwareBazaar, EMBER2024, 150 báo cáo CAPEv2 thật — và 3 lỗi chúng tìm ra |
+| [09 — Hướng dẫn demo](09-huong-dan-demo.md) | Kịch bản trình bày từng bước, nói gì ở mỗi màn, xử lý sự cố |

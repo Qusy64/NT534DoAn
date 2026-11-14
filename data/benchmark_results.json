@@ -1,0 +1,49 @@
+{
+ "cases": [
+  {
+   "sample": "7004 (bao cao day du)",
+   "truth": "doc hai",
+   "truth_note": "VT 69/77 (trojan.teslacrypt/bqcs)",
+   "legacy_label": "Malicious",
+   "legacy_crashed": false,
+   "legacy_decision": "block",
+   "new_decision": "block",
+   "new_summary": "Bo luat ket luan doc hai."
+  },
+  {
+   "sample": "a205 (score 0.0)",
+   "truth": "doc hai",
+   "truth_note": "VT 52/74 (trojan.stealer/fragtor)",
+   "legacy_label": "CRASH",
+   "legacy_crashed": true,
+   "legacy_decision": "allow",
+   "new_decision": "block",
+   "new_summary": "Bo luat ket luan doc hai."
+  },
+  {
+   "sample": "7004 (ban rut gon)",
+   "truth": "doc hai",
+   "truth_note": "VT 69/77 (trojan.teslacrypt/bqcs)",
+   "legacy_label": "CRASH",
+   "legacy_crashed": true,
+   "legacy_decision": "allow",
+   "new_decision": "block",
+   "new_summary": "Bo luat ket luan doc hai."
+  }
+ ],
+ "counts": {
+  "he thong CU": {
+   "TP": 1,
+   "FP": 0,
+   "TN": 0,
+   "FN": 2
+  },
+  "he thong MOI": {
+   "TP": 3,
+   "FP": 0,
+   "TN": 0,
+   "FN": 0
+  }
+ },
+ "ml": false
+}

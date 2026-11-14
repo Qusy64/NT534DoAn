@@ -79,9 +79,9 @@ def test_html_escapes_sample_names(dash, tmp_path: Path) -> None:
 
 
 def test_html_contains_every_testcase(dash, tmp_path: Path) -> None:
-    html = dash.render(dash.collect(tmp_path))
+    html = dash.render(dash.collect(tmp_path)).lower()
     for n in (1, 2, 3, 4, 5):
-        assert f"Testcase {n}" in html
+        assert f"testcase {n}" in html
 
 
 def test_model_card_reads_metadata(dash, tmp_path: Path) -> None:
@@ -98,3 +98,33 @@ def test_model_card_reads_metadata(dash, tmp_path: Path) -> None:
 def test_missing_model_is_reported_not_invented(dash, tmp_path: Path) -> None:
     data = dash.collect(tmp_path)
     assert data["models"]["static"] is None
+
+
+def test_signal_breakdown_is_read_from_testcase_4(dash, tmp_path: Path) -> None:
+    """Bang 'tin hieu nao that su bat duoc ma doc' - phan dat gia nhat de trinh bay."""
+    out = tmp_path / "external" / "hf_cape"
+    out.mkdir(parents=True)
+    (out / "eval_results.json").write_text(json.dumps({"rows": [
+        {"legacy": "Malicious", "rules": "block",
+         "signals": {"severity": True, "malscore": True, "behaviour": False}},
+        {"legacy": "Malicious", "rules": "block",
+         "signals": {"severity": True, "malscore": False, "behaviour": False}},
+    ]}))
+    sig = dash.collect(tmp_path)["signals"]
+    assert sig["total"] == 2
+    by_name = {s["name"]: s for s in sig["rows"]}
+    assert by_name["severity"]["hit"] == 2
+    assert by_name["severity"]["alone"] == 1     # mau thu hai chi co tin hieu nay
+    assert by_name["malscore"]["alone"] == 0
+
+
+def test_signal_breakdown_absent_when_testcase_4_not_run(dash, tmp_path: Path) -> None:
+    assert dash.collect(tmp_path)["signals"] is None
+
+
+def test_standalone_html_is_a_complete_document(dash, tmp_path: Path) -> None:
+    # File mo truc tiep tu o dia nen phai la tai lieu HTML day du.
+    html = dash.render(dash.collect(tmp_path))
+    assert html.lstrip().startswith("<!doctype html>")
+    assert "</html>" in html
+    assert 'lang="vi"' in html

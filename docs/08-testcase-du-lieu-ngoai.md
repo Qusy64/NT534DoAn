@@ -112,15 +112,29 @@ chấm **cùng một bộ báo cáo** bằng cả ba bộ quyết định — n�
 
 ### Phần mềm lành tính trông "độc" đến mức nào
 
-| Mẫu | Nguồn | malscore CAPE | Số lời gọi API |
-|---|---|---|---|
-| `putty.exe` | Simon Tatham | **7.0** | 1.647 |
-| `ADExplorer64.exe` | Microsoft Sysinternals | **8.0** | 1.982 |
+| Mẫu | Nguồn | malscore CAPE | Số lời gọi API | Bị chặn? |
+|---|---|---|---|---|
+| `ADExplorer64.exe` | Microsoft Sysinternals | **8.0** | 1.982 | **có** |
+| `AccessEnum.exe` | Microsoft Sysinternals | **8.0** | 1.434 | **có** |
+| `Autologon64.exe` | Microsoft Sysinternals | **8.0** | 1.284 | **có** |
+| `putty.exe` | Simon Tatham | 7.0 | 1.647 | có |
 
-Ngưỡng chặn của luật là `malscore >= 6.0`. Cả hai mẫu này đều là phần mềm hợp pháp, tải từ trang
-phát hành chính thức, vậy mà **vượt ngưỡng** — tức là bị chặn oan. Chọn Sysinternals vào bộ mẫu
-chính vì lý do này: chúng đọc bộ nhớ tiến trình khác, liệt kê handle, truy vấn registry hệ
-thống — đúng những hành vi mà bộ luật coi là đáng ngờ.
+Ngưỡng chặn của luật là `malscore >= 6.0`. Tất cả đều là phần mềm hợp pháp tải từ trang phát hành
+chính thức, vậy mà **vượt ngưỡng**. Chọn Sysinternals vào bộ mẫu chính vì lý do này: chúng đọc bộ
+nhớ tiến trình khác, liệt kê handle, truy vấn registry hệ thống — đúng những hành vi mà bộ luật
+coi là đáng ngờ.
+
+Kết quả trên 8 mẫu lành tính chạy được + 150 báo cáo mã độc:
+
+| Bộ quyết định | Chặn nhầm (FPR) | Phát hiện (recall) |
+|---|---|---|
+| Luật cũ | 37,5% | 100% |
+| Luật mới | 37,5% | 100% |
+| ML | 37,5% | 100% |
+
+**Hạn chế phải nói rõ:** 8 mẫu là quá ít để kết luận con số 37,5% chính xác — mỗi mẫu phải chạy
+thật 4–5 phút trong máy ảo. Nhưng chiều hướng thì rõ và lặp lại được: phần mềm hệ thống hợp pháp
+bị chấm điểm ngang mã độc.
 
 Đây là bằng chứng cho một điểm mà ba testcase kia không thể cho thấy: **con số 100% phát hiện ở
 testcase 4 không miễn phí**. Cùng bộ luật đó, khi gặp phần mềm thật, vẫn chặn nhầm.
