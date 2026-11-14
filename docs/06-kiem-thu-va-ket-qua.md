@@ -4,15 +4,15 @@
 
 | Tầng | Số test | Chạy cái gì thật | Lệnh |
 |---|---|---|---|
-| **Unit** | 285 | Logic từng module, file nén thật do `zip`/`7z` tạo ra, báo cáo Cuckoo thật của đồ án | `make test-unit` |
+| **Unit** | 345 | Logic từng module, file nén thật do `zip`/`7z` tạo ra, báo cáo Cuckoo thật của đồ án | `make test-unit` |
 | **Tích hợp** | 27 | Toàn bộ pipeline với sandbox/threat-intel giả lập trong tiến trình | `make test-unit` |
 | **Đầu-cuối (e2e)** | 39 | **Tiến trình `mitmdump` thật**, HTTP thật, server CAPEv2 giả lập **nói đúng REST API thật** | `make test-e2e` |
-| **Tổng** | **351** | | `make test` |
+| **Tổng** | **411** | | `make test` |
 
 Độ bao phủ: **87%** (yêu cầu tối thiểu 80%).
 
 ```
-TOTAL                               1844 stmts   170 miss   496 branch   88%
+TOTAL                               2329 stmts   233 miss   654 branch   87%
 ```
 
 ## 2. E2E kiểm chứng những gì
@@ -289,8 +289,8 @@ không còn chỗ nào nhận giá trị mặc định là khoá thật.
 | Chỉ số | Giá trị |
 |---|---|
 | Accuracy | 0.9533 |
-| F1 (mã độc) | 0.9529 |
-| ROC-AUC | 0.9789 |
+| F1 (mã độc) | 0.9528 |
+| ROC-AUC | 0.9787 |
 | Hiệu chỉnh được chọn | `none` (GradientBoosting vốn đã khá chuẩn) |
 
 > Bản trước dùng dữ liệu mô phỏng cho tầng này. Đã thay bằng dữ liệu thật;
@@ -309,7 +309,7 @@ Xem phần "đọc con số một cách trung thực" trong [04](04-cai-tien-3-m
 ```bash
 make install-dev
 make dataset && make train-all
-make test            # 351 test (~90 giây)
+make test            # 411 test (~65 giây)
 make test-e2e        # chỉ 39 test đầu-cuối
 make coverage        # báo cáo HTML trong htmlcov/
 make adversarial     # đo độ bền trước kỹ thuật né tránh

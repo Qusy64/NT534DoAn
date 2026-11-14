@@ -87,9 +87,9 @@ python -m amp.cli scan mau.exe --json
 ## Kiểm thử
 
 ```bash
-make test        # 351 test
+make test        # 411 test
 make test-e2e    # chỉ test đầu-cuối (mitmdump thật + HTTP thật)
-make coverage    # 88%
+make coverage    # 87%
 make adversarial # đo độ bền của mô hình trước kỹ thuật né tránh
 make ablation    # bao nhiêu phần của điểm số là thiên lệch tập dữ liệu
 make benchmark   # so sánh hệ thống cũ vs mới trên dữ liệu đồ án cũ
@@ -122,7 +122,7 @@ Các bước trong `[ ]` chỉ chạy khi `AMP_ML_ENABLED=1`.
 | Tầng | Tập dữ liệu | Số mẫu | Accuracy | ROC-AUC | Ngưỡng tại FPR 1% |
 |---|---|---|---|---|---|
 | Tĩnh (PE header) | ClaMP | 5.210 | 0.9933 | 0.9994 | 0.591 → bắt 99.45% |
-| Động (hành vi) | MalBehavD-V1 (Cuckoo thật) | 2.570 | 0.9533 | 0.9789 | 0.874 → bắt 91.05% |
+| Động (hành vi) | MalBehavD-V1 (Cuckoo thật) | 2.570 | 0.9533 | 0.9787 | 0.787 → bắt 93.39% |
 
 Ngưỡng **không đặt tay**: suy ngược từ ràng buộc "được phép chặn nhầm bao nhiêu
 phần trăm file lành tính".
@@ -158,7 +158,7 @@ khác của hệ thống cũ: [docs/07](docs/07-doi-chieu-cu-moi.md).
 | [03 — Cải tiến 2: archive mã hoá](docs/03-cai-tien-2-ma-hoa-archive.md) | Header, kho cách ly, phòng thủ |
 | [04 — Cải tiến 3: ML](docs/04-cai-tien-3-machine-learning.md) | Đặt ML ở đâu, đặc trưng, kết quả |
 | [05 — Triển khai](docs/05-trien-khai.md) | Cài đặt, cấu hình, kịch bản demo |
-| [06 — Kiểm thử](docs/06-kiem-thu-va-ket-qua.md) | 351 test, các lỗi do e2e và agent rà soát tìm ra |
+| [06 — Kiểm thử](docs/06-kiem-thu-va-ket-qua.md) | 411 test, các lỗi do e2e và agent rà soát tìm ra |
 | [07 — Đối chiếu cũ/mới](docs/07-doi-chieu-cu-moi.md) | Bằng chứng hệ thống mới tốt hơn, trên dữ liệu thật |
 | [08 — Testcase dữ liệu ngoài](docs/08-testcase-du-lieu-ngoai.md) | MalwareBazaar, EMBER2024, 150 báo cáo CAPEv2 thật (`make tc2`/`tc3`/`tc4`) |
 | [09 — Hướng dẫn demo](docs/09-huong-dan-demo.md) | Kịch bản trình bày từng bước để seminar hoặc quay video |

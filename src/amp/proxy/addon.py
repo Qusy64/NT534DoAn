@@ -248,7 +248,11 @@ class AmpAddon:
             )
             return
         try:
-            payload = open(held.path, "rb").read()
+            # Dung "with" chu khong phai open(...).read(): CPython dong file
+            # nho dem tham chieu, nhung do la chi tiet cai dat, khong phai
+            # bao dam cua ngon ngu.
+            with open(held.path, "rb") as handle:
+                payload = handle.read()
         except OSError:
             self._respond(flow, 410, pages.error_page("Khong doc duoc file da luu."))
             return
