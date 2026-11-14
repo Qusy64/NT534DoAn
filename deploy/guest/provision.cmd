@@ -9,6 +9,18 @@ set LOG=C:\provision.log
 echo [%DATE% %TIME%] bat dau provision > %LOG%
 set CD=%~d0
 
+REM ---------- 0. Bootloader du phong (firmware nap dang ROM) ----------
+REM  Guest chay UEFI qua OVMF.fd nap dang ROM nen bien NVRAM KHONG duoc luu:
+REM  moi lan bat may, danh sach boot entry lai trong. Firmware khi do chi con
+REM  tim duong dan du phong \EFI\Boot\BOOTX64.EFI. Chep bootmgfw.efi sang do
+REM  thi may van tu khoi dong duoc sau khi CAPE revert snapshot.
+echo [*] tao bootloader du phong >> %LOG%
+mountvol S: /S >> %LOG% 2>&1
+if not exist S:\EFI\Boot\ mkdir S:\EFI\Boot >> %LOG% 2>&1
+copy /Y S:\EFI\Microsoft\Boot\bootmgfw.efi S:\EFI\Boot\BOOTX64.EFI >> %LOG% 2>&1
+dir S:\EFI\Boot >> %LOG% 2>&1
+mountvol S: /D >> %LOG% 2>&1
+
 REM ---------- 1. Tat Windows Defender ----------
 echo [*] tat Defender >> %LOG%
 reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender" /v DisableAntiSpyware /t REG_DWORD /d 1 /f >> %LOG% 2>&1

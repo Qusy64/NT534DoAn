@@ -48,13 +48,25 @@
         <Disk wcm:action="add" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
           <DiskID>0</DiskID>
           <WillWipeDisk>true</WillWipeDisk>
+          <!-- Phan vung GPT cho UEFI: EFI + MSR + Windows. Guest chay UEFI vi
+               Windows 11 doi UEFI, nhung firmware duoc nap dang ROM (xem
+               cuckoo1.xml) chu khong phai pflash - pflash thi libvirt tu choi
+               chup snapshot noi bo, ma CAPE lai bat buoc phai co. -->
           <CreatePartitions>
-            <CreatePartition wcm:action="add"><Order>1</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
+            <CreatePartition wcm:action="add"><Order>1</Order><Type>EFI</Type><Size>260</Size></CreatePartition>
+            <CreatePartition wcm:action="add"><Order>2</Order><Type>MSR</Type><Size>16</Size></CreatePartition>
+            <CreatePartition wcm:action="add"><Order>3</Order><Type>Primary</Type><Extend>true</Extend></CreatePartition>
           </CreatePartitions>
           <ModifyPartitions>
             <ModifyPartition wcm:action="add">
-              <Order>1</Order><PartitionID>1</PartitionID><Format>NTFS</Format>
-              <Label>Windows</Label><Letter>C</Letter><Active>true</Active>
+              <Order>1</Order><PartitionID>1</PartitionID><Format>FAT32</Format><Label>System</Label>
+            </ModifyPartition>
+            <ModifyPartition wcm:action="add">
+              <Order>2</Order><PartitionID>2</PartitionID>
+            </ModifyPartition>
+            <ModifyPartition wcm:action="add">
+              <Order>3</Order><PartitionID>3</PartitionID><Format>NTFS</Format>
+              <Label>Windows</Label><Letter>C</Letter>
             </ModifyPartition>
           </ModifyPartitions>
         </Disk>
@@ -71,7 +83,7 @@
               <Value>Windows 11 Enterprise LTSC Evaluation</Value>
             </MetaData>
           </InstallFrom>
-          <InstallTo><DiskID>0</DiskID><PartitionID>1</PartitionID></InstallTo>
+          <InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo>
           <InstallToAvailablePartition>false</InstallToAvailablePartition>
           <WillShowUI>OnError</WillShowUI>
         </OSImage>

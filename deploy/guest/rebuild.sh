@@ -73,11 +73,27 @@ rm -f "$IMG/cuckoo1.qcow2"
 qemu-img create -q -f qcow2 "$IMG/cuckoo1.qcow2" 40G
 chown root:libvirt "$IMG"/*.qcow2 "$IMG"/*.iso 2>/dev/null || true
 python3 - "$HERE/cuckoo1.xml" <<'PY'
-import libvirt, sys
+import json, sys, time
+import libvirt, libvirt_qemu
 c = libvirt.open("qemu:///system")
 d = c.defineXML(open(sys.argv[1]).read())
 d.create()
 print(f"   da bat {d.name()}")
+
+# ISO Windows hien "Press any key to boot from CD or DVD..." trong vai giay;
+# khong ai bam thi no bo qua CD va boot vao o cung TRONG -> man hinh Recovery
+# 0xc0000225, va ca lan dung lai that bai. Gui phim lien tuc cho qua cho do.
+def key(qcode):
+    events = [{"type": "key", "data": {"down": s, "key": {"type": "qcode", "data": qcode}}}
+              for s in (True, False)]
+    libvirt_qemu.qemuMonitorCommand(
+        d, json.dumps({"execute": "input-send-event", "arguments": {"events": events}}), 0)
+
+time.sleep(3)
+for _ in range(30):
+    key("spc")
+    time.sleep(1)
+print("   da bam phim qua man hinh 'Press any key to boot from CD'")
 PY
 
 # ------------------------------------------------------ 5. Cho cai xong

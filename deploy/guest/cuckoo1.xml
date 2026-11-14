@@ -6,10 +6,17 @@
 
   <os>
     <type arch='x86_64' machine='q35'>hvm</type>
-    <!-- BIOS (SeaBIOS), KHONG dung UEFI. Ly do: CAPE revert may ao ve snapshot
-         sau moi lan phan tich, ma libvirt khong cho snapshot noi bo khi firmware
-         la pflash (UEFI). Windows 11 van cai duoc tren BIOS nho cac khoa
-         LabConfig trong autounattend.xml. -->
+    <!-- UEFI nap dang ROM, KHONG phai pflash.
+         * Windows 11 doi UEFI; ISO cua no khong boot duoc qua BIOS co dien
+           (bootmgr dung o Recovery 0xc0000225).
+         * Nhung libvirt tu choi chup snapshot NOI BO khi firmware la pflash
+           ("internal snapshots of a VM with pflash based firmware are not
+           supported"), ma CAPE lai bat buoc revert ve snapshot dang CHAY.
+         OVMF.fd la ban gop code+vars, nap nhu ROM nen khong sinh file NVRAM
+         -> snapshot chup duoc. Doi lai, bien UEFI khong luu qua moi lan tat
+         may, nen provision.cmd phai chep bootmgfw.efi sang duong dan du phong
+         \EFI\Boot\BOOTX64.EFI de may van tu boot duoc. -->
+    <loader type='rom'>/usr/share/ovmf/OVMF.fd</loader>
     <bootmenu enable='no'/>
   </os>
 
@@ -22,7 +29,10 @@
     <vmport state='off'/>
   </features>
 
-  <cpu mode='host-passthrough' check='none' migratable='off'>
+  <!-- migratable='on' la BAT BUOC: de 'off' thi CPU lo cac co khong di tru
+       duoc (invtsc), va libvirt tu choi chup snapshot voi loi "cannot migrate
+       domain: State blocked by non-migratable CPU device". -->
+  <cpu mode='host-passthrough' check='none' migratable='on'>
     <topology sockets='1' dies='1' cores='2' threads='1'/>
   </cpu>
 
@@ -101,7 +111,7 @@
 
     <!-- VNC chi lang nghe localhost; toi xem qua duong ham SSH -->
     <graphics type='vnc' port='5905' autoport='no' listen='127.0.0.1'/>
-    <video><model type='qxl' ram='65536' vram='65536' vgamem='16384' heads='1'/></video>
+    <video><model type='vga' vram='16384' heads='1'/></video>
 
     <input type='tablet' bus='usb'/>
     <input type='mouse' bus='ps2'/>
