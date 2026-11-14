@@ -29,23 +29,53 @@ Kẹt ở đâu thì chụp màn hình guest để xem:
 sudo python3 deploy/guest/tools/qmp.py shot /tmp/s.png
 ```
 
-## Vì sao BIOS chứ không phải UEFI
+## Vì sao UEFI nạp dạng ROM (không BIOS, không pflash)
 
-Bản đầu dùng UEFI vì Windows 11 "đòi" UEFI. Hệ quả là một chuỗi rắc rối với
-snapshot — thứ CAPE bắt buộc cần để trả máy ảo về trạng thái sạch sau mỗi mẫu:
+Ba cách nạp firmware, chỉ một cách thoả cả hai điều kiện: Windows 11 cài được
+**và** libvirt chụp được snapshot (thứ CAPE bắt buộc để trả máy về trạng thái
+sạch sau mỗi mẫu).
+
+| Cách nạp | Windows 11 cài được? | Snapshot nội bộ? |
+|---|---|---|
+| BIOS (SeaBIOS) | **Không** | Có |
+| UEFI pflash (`OVMF_CODE` + NVRAM) | Có | **Không** |
+| **UEFI ROM (`OVMF.fd`)** | **Có** | **Có** |
+
+**BIOS không dùng được.** ISO Windows 11 LTSC dừng ở màn hình Recovery
+`0xc0000225` ngay khi bootmgr nạp xong, trước cả lúc Setup chạy. Đã thử và
+loại trừ: q35 và i440fx, SATA và IDE, 4 GB và 6 GB RAM, bỏ `kvm hidden`, đổi
+`cache`, bỏ ổ CD phụ, và dựng lại ISO nhỏ hơn 4,5 GB bằng `genisoimage`
+(không tái lập được cấu trúc boot của Microsoft: `CDBOOT: Couldn't find
+BOOTMGR`). Logo Windows có hiện với i440fx, tức bootmgr chạy được rồi mới
+hỏng khi nạp `boot.wim` — ISO này chỉ có đường boot UEFI dùng được.
+
+**pflash không snapshot được.** libvirt trả lời thẳng:
 
 ```
-internal snapshots of a VM with pflash based firmware are not supported
-  → chuyển NVRAM sang qcow2
-Format mismatch: loader.format='raw' nvram.format='qcow2'
-  → chuyển cả loader OVMF sang qcow2
-  → ...vẫn chưa chắc libvirt 9.2 chịu
+Operation not supported: internal snapshots of a VM with pflash based
+firmware are not supported
 ```
 
-Với **BIOS** thì không có pflash, snapshot nội bộ chạy ngay. Windows 11 vẫn cài
-được nhờ các khoá `LabConfig` (bỏ qua TPM, Secure Boot, CPU) — cũng chính là
-cách Microsoft hỗ trợ. Sandbox không cần Secure Boot, nên đánh đổi này không
-mất gì.
+Và trên host này không vá được bằng NVRAM qcow2: schema libvirt 8.0 chỉ cho
+`<nvram template=...>`, chưa có thuộc tính `format` (có từ 8.5).
+
+**ROM thì được cả hai.** `/usr/share/ovmf/OVMF.fd` là bản gộp code+vars, nạp
+như ROM nên không sinh file NVRAM — không còn pflash, snapshot chạy. Đánh đổi:
+biến UEFI không lưu qua mỗi lần tắt máy, nên `provision.cmd` chép
+`bootmgfw.efi` sang đường dẫn dự phòng `\EFI\Boot\BOOTX64.EFI`.
+
+## Lỗi thật sự chặn snapshot: `migratable='off'`
+
+Trước khi đụng tới firmware, snapshot đã hỏng vì một dòng khác:
+
+```
+cannot migrate domain: State blocked by non-migratable CPU device (invtsc flag)
+```
+
+`<cpu mode='host-passthrough' migratable='off'>` cho guest thấy cờ `invtsc`,
+và chụp snapshot có RAM thì về bản chất là một lần migrate, nên libvirt từ
+chối. Đổi thành `migratable='on'` là xong. Lỗi này dễ bị quy nhầm cho UEFI vì
+cả hai cùng làm snapshot thất bại.
 
 ## Những chỗ dễ sai (đã trả giá để biết)
 
@@ -74,32 +104,38 @@ reboot** trên Windows 11 LTSC 2024 — khởi động lại là OOBE quay về 
 ISO LTSC Eval chứa cả `LTSC` và `LTSC N`. Thiếu khối `<InstallFrom><MetaData>`
 thì Setup dừng lại hỏi, và "cài tự động" không còn tự động.
 
-## (Lưu trữ) Snapshot với UEFI — vì sao đã bỏ
-
-CAPE revert máy ảo về snapshot sạch sau mỗi lần phân tích. Với guest UEFI thì
-vướng một chuỗi:
+**6. Guest phải có tag kiến trúc, nếu không mọi mẫu đều `failed_analysis`.**
+CAPE gắn tag `x86`/`x64` theo file nộp vào rồi tìm máy có tag khớp. Máy chỉ
+khai `platform = windows` thì log báo:
 
 ```
-internal snapshots of a VM with pflash based firmware are not supported
-  → chuyển NVRAM sang qcow2:  qemu-img convert -f raw -O qcow2 ...
-Format mismatch: loader.format='raw' nvram.format='qcow2'
-  → chuyển CẢ loader OVMF sang qcow2
+Failing unserviceable task because no matching machine could be found.
+Requested tags: 'x64'. Available machine tags: {'windows': 1}
 ```
 
-Kết quả: cả `<loader>` lẫn `<nvram>` đều phải `format='qcow2'`.
+Đặt `arch = x64` và `tags = x64,x86` trong `conf/kvm.conf`.
 
-```xml
-<loader readonly='yes' type='pflash' format='qcow2'>/var/lib/libvirt/images/OVMF_CODE_4M.qcow2</loader>
-<nvram format='qcow2'>/var/lib/libvirt/qemu/nvram/cuckoo1_VARS.qcow2</nvram>
-```
+**7. Máy ảo phải ở trạng thái TẮT khi CAPE rảnh.**
+CAPE tự revert snapshot khi nhận task. Nếu máy đang chạy sẵn, nó báo
+`Trying to start a virtual machine that has not been turned off` rồi
+`cuckoo1 is dead!`, và mọi task sau đó hỏng cho tới khi khởi động lại
+`cape.service`. Sau khi can thiệp tay vào guest, nhớ `destroy` máy ảo.
 
-Lưu ý khi định nghĩa lại domain: **define bản mới TRƯỚC rồi mới undefine bản cũ**.
-Làm ngược lại mà `defineXML` lỗi thì domain biến mất khỏi libvirt (đĩa vẫn còn,
-nhưng phải dựng lại định nghĩa).
+**8. Guest cần `Pillow`.**
+Thiếu thì module chụp màn hình của analyzer báo `No module named 'PIL'`.
+Không làm hỏng phân tích nhưng mất ảnh màn hình — thứ đáng giá khi trình bày.
+Cài bằng `C:\Python3\python.exe -m pip install Pillow` rồi **chụp lại
+snapshot**, vì mọi thay đổi không nằm trong snapshot đều mất khi revert.
 
-Phương án dự phòng nếu snapshot vẫn không được: dùng **backing file** — giữ
-`cuckoo1-clean.qcow2` chỉ đọc, cho máy ảo chạy trên overlay, sau mỗi lần phân
-tích xoá overlay và tạo lại. Sạch tuyệt đối, mất 1 giây.
+## Phương án dự phòng nếu snapshot hỏng
+
+Giữ `cuckoo1-clean.qcow2` chỉ đọc, cho máy ảo chạy trên overlay, sau mỗi lần
+phân tích xoá overlay và tạo lại. Sạch tuyệt đối nhưng máy phải khởi động lại
+từ đầu mỗi lần (chậm hơn revert snapshot vài phút).
+
+Khi định nghĩa lại domain: **define bản mới TRƯỚC rồi mới undefine bản cũ**.
+Làm ngược lại mà `defineXML` lỗi thì domain biến mất khỏi libvirt (đĩa vẫn
+còn, nhưng phải dựng lại định nghĩa).
 
 ## Chống phát hiện sandbox
 
@@ -120,10 +156,21 @@ trong khi VirusTotal xác nhận 52/74 engine — xem
 ## Mốc xác nhận thành công
 
 ```bash
-curl -s --max-time 3 http://192.168.122.105:8000/      # {"message": "CAPE Agent!", ...}
-systemctl is-active cape                                # "active", không còn "activating"
-journalctl -u cape -n 30 | grep "useable machine"       # CAPE thấy cuckoo1
+curl -s --max-time 3 http://192.168.122.105:8000/   # {"message": "CAPE Agent!", "is_user_admin": true}
+systemctl is-active cape                             # "active", không còn "activating"
+journalctl -u cape -n 30 | grep "useable machine"    # CAPE thấy cuckoo1
 ```
+
+`is_user_admin` phải là `true`. Nếu `false` thì agent đang chạy không có quyền
+quản trị, CAPE sẽ không hook được tiến trình và báo cáo về rỗng.
+
+Mốc cuối cùng là một lần phân tích thật cho ra hành vi, không phải báo cáo rỗng:
+
+```
+malscore: 7.0 | signatures: 17 | processes: 1 | tổng API calls: 1647
+```
+
+(số liệu thật khi detonate `putty.exe` trên guest này, 14/11/2026)
 
 ## Một lỗi không nằm ở guest
 
