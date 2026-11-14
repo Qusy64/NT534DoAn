@@ -173,3 +173,73 @@ def test_missing_dynamic_model_falls_back_to_rules() -> None:
 def test_no_evidence_at_all_allows() -> None:
     engine = make_engine(None, None)
     assert engine.decide([], []).decision is Decision.ALLOW
+
+
+# ---------------- ML phu quyet khi rat chac mau sach ----------------
+#
+# Do tren du lieu that: ba cong cu Microsoft Sysinternals bi bo luat chan oan
+# (ADExplorer64, AccessEnum, Autologon64) deu duoc mo hinh dong cham p <= 0,058.
+# Cho ML ha CHAN xuong CANH BAO khi no rat chac mau sach thi cuu duoc ca ba,
+# va chi 4/140 mau ma doc bi ha cap - van con canh bao, khong phai cho qua.
+
+#: Bao cao co nhieu signature muc 3 -> bo luat ket luan doc hai, nhung KHONG
+#: co ho ma doc hay C2, tuc la khong co bang chung cung.
+NOISY_REPORT = SandboxReport(
+    "cape", 1, score=8.0,
+    signatures=({"name": "procmem_yara", "severity": 3},
+                {"name": "pe_tls_callbacks", "severity": 2},
+                {"name": "contains_pe_overlay", "severity": 2},
+                {"name": "dllload_suspicious_directory", "severity": 2}),
+)
+
+
+def _cards(engine, report, p_dynamic: float):
+    """Bo the diem nhu pipeline that tao ra: ML tinh + ML dong + luat."""
+    return [
+        engine.score_static(ARTIFACT),
+        ScoreCard(stage=Stage.ML_DYNAMIC, probability=p_dynamic,
+                  label="clean" if p_dynamic < 0.45 else "suspicious"),
+        RuleBasedEngine().score_dynamic(report),
+    ]
+
+
+def test_ml_veto_downgrades_block_to_warn() -> None:
+    engine = make_engine(0.0, 0.03, veto_threshold=0.10)
+    verdict = engine.decide([], _cards(engine, NOISY_REPORT, 0.03))
+    assert verdict.decision is Decision.WARN
+    assert "phu quyet" in verdict.summary.lower()
+
+
+def test_ml_veto_never_downgrades_all_the_way_to_allow() -> None:
+    engine = make_engine(0.0, 0.001, veto_threshold=0.10)
+    assert engine.decide([], _cards(engine, NOISY_REPORT, 0.001)).decision is Decision.WARN
+
+
+def test_ml_veto_does_not_apply_above_threshold() -> None:
+    engine = make_engine(0.0, 0.50, veto_threshold=0.10)
+    assert engine.decide([], _cards(engine, NOISY_REPORT, 0.50)).decision is Decision.BLOCK
+
+
+def test_ml_veto_is_off_by_default() -> None:
+    engine = make_engine(0.0, 0.001)
+    assert engine.decide([], _cards(engine, NOISY_REPORT, 0.001)).decision is Decision.BLOCK
+
+
+def test_hard_evidence_beats_ml_veto() -> None:
+    """CAPE goi dung ten ho ma doc / trich duoc C2 thi khong duoc phu quyet."""
+    engine = make_engine(0.0, 0.01, veto_threshold=0.10)
+    report = SandboxReport("cape", 1, score=8.0,
+                           signatures=({"name": "procmem_yara", "severity": 3},),
+                           c2_indicators=("185.11.61.125:28978",))
+    assert engine.decide([], _cards(engine, report, 0.01)).decision is Decision.BLOCK
+
+
+def test_veto_needs_a_real_dynamic_score() -> None:
+    """Bao cao rong -> mo hinh dong khong chay duoc -> KHONG duoc phu quyet."""
+    engine = make_engine(0.0, 0.0, veto_threshold=0.10)
+    cards = [
+        engine.score_static(ARTIFACT),
+        ScoreCard(stage=Stage.ML_DYNAMIC, probability=0.0, label="unavailable", enabled=False),
+        RuleBasedEngine().score_dynamic(NOISY_REPORT),
+    ]
+    assert engine.decide([], cards).decision is Decision.BLOCK

@@ -146,6 +146,31 @@ ngang mã độc.
 Đây là bằng chứng cho một điểm mà ba testcase kia không thể cho thấy: **con số 100% phát hiện ở
 testcase 4 không miễn phí**. Cùng bộ luật đó, khi gặp phần mềm thật, vẫn chặn nhầm.
 
+### Cách sửa đã đo được: cho ML quyền phủ quyết
+
+Mô hình động chấm đúng cả ba phần mềm bị chặn oan: **0,033 / 0,058 / 0,038** — thấp hơn ngưỡng
+chặn 0,80 rất xa. Nó biết chúng sạch, nhưng tầng hợp nhất nối luật và ML bằng OR nên luật thắng.
+
+`AMP_ML_VETO_THRESHOLD` cho phép ML hạ **CHẶN** xuống **CẢNH BÁO** khi nó rất chắc mẫu sạch.
+Đo trên cùng bộ dữ liệu (150 báo cáo mã độc + 8 phần mềm thật):
+
+| | Chặn nhầm | Phát hiện |
+|---|---|---|
+| Tắt phủ quyết (mặc định) | 37,5% | 100% |
+| **Bật ở 0,10** | **0,0%** | **97,3%** |
+
+Ba điều kiện phải cùng đúng thì ML mới được phủ quyết:
+
+1. Tính năng được bật (`AMP_ML_VETO_THRESHOLD > 0`)
+2. Mô hình động **thực sự chạy được** — báo cáo rỗng cũng cho xác suất thấp, nhưng đó là vì
+   sandbox không quan sát được gì chứ không phải vì mẫu sạch
+3. Bộ luật **không có bằng chứng cứng** — khi CAPE gọi đúng tên họ mã độc hoặc bóc tách được
+   địa chỉ C2 từ bộ nhớ thì mô hình không được phép phủ quyết
+
+Chọn ngưỡng 0,10 từ dữ liệu: chỉ **4/140** mẫu mã độc nằm dưới mức này, trong khi cả ba phần mềm
+bị chặn oan đều dưới 0,06. Mặc định vẫn **tắt** vì chỉ mới đo trên 3 mẫu lành tính chạy được —
+cần thêm mẫu trước khi bật trong cấu hình chuẩn.
+
 ### Một hạn chế của sandbox cần nói rõ
 
 Một số mẫu cho báo cáo **rỗng** (không có lời gọi API nào): trình cài đặt có giao diện đứng chờ

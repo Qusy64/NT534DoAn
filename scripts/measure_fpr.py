@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -43,8 +44,12 @@ def _build_ml():
     try:
         from amp.verdict.ml_engine import MLVerdictEngine
 
-        return MLVerdictEngine(Settings.from_env({"AMP_ML_ENABLED": "1",
-                                                  "AMP_MODEL_DIR": str(REPO / "models")}))
+        # Giu nguyen moi bien moi truong khac (vi du AMP_ML_VETO_THRESHOLD)
+        # va chi ep bat ML - neu thay bang mot dict rieng thi cac tuy chon
+        # nguoi dung dat o shell se bi nuot im lang.
+        env = {**os.environ, "AMP_ML_ENABLED": "1"}
+        env.setdefault("AMP_MODEL_DIR", str(REPO / "models"))
+        return MLVerdictEngine(Settings.from_env(env))
     except Exception:
         return None
 

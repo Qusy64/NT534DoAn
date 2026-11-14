@@ -57,6 +57,14 @@ class MLConfig:
     warn_threshold: float = 0.45
     static_fastpath: bool = True
     static_fastpath_threshold: float = 0.95
+    #: Khi mo hinh dong RAT chac mau sach (xac suat duoi nguong nay), ha quyet
+    #: dinh CHAN xuong CANH BAO. 0.0 = tat han.
+    #:
+    #: Do tren du lieu that: ba cong cu Microsoft Sysinternals bi bo luat chan
+    #: oan deu duoc mo hinh dong cham p <= 0,058, trong khi chi 4/140 mau ma doc
+    #: nam duoi 0,10. Nen 0,10 cuu duoc ca ba ma chi ha cap 2,9% mau doc - va
+    #: ha xuong CANH BAO chu khong phai cho qua.
+    veto_threshold: float = 0.0
     model_dir: Path = Path("models")
 
     @property
@@ -136,6 +144,7 @@ class Settings:
                 static_fastpath_threshold=_as_float(
                     env, "AMP_ML_STATIC_FASTPATH_THRESHOLD", 0.95
                 ),
+                veto_threshold=_as_float(env, "AMP_ML_VETO_THRESHOLD", 0.0),
                 model_dir=Path(_get(env, "AMP_MODEL_DIR", "models")),
             ),
             sandbox=SandboxConfig(

@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import sys
 import time
 from collections import Counter, defaultdict
@@ -99,8 +100,9 @@ def main() -> int:
     ml = None
     try:
         from amp.verdict.ml_engine import MLVerdictEngine
-        ml = MLVerdictEngine(Settings.from_env({"AMP_ML_ENABLED": "1",
-                                                "AMP_MODEL_DIR": str(REPO / "models")}))
+        env = {**os.environ, "AMP_ML_ENABLED": "1"}
+        env.setdefault("AMP_MODEL_DIR", str(REPO / "models"))
+        ml = MLVerdictEngine(Settings.from_env(env))
     except Exception as exc:  # thieu sklearn / model
         print(f"(bo qua ML: {exc})")
 

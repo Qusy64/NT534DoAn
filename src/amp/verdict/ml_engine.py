@@ -120,17 +120,25 @@ class MLVerdictEngine:
         else:
             return FinalVerdict(Decision.ALLOW, 0.0, "Khong co bang chung nao.", Stage.FUSION)
 
-        # Luoi an toan: bo luat phat hien bang chung cung (ho ma doc, C2 da
-        # boc tach) thi chan, bat ke mo hinh noi gi.
+        ml = self._settings.ml
+
+        # Luoi an toan: bo luat ket luan doc hai thi chan, bat ke mo hinh noi gi.
         if rules_card is not None and rules_card.label == "malicious":
+            veto = _ml_vetoes(dynamic_card, rules_card, ml.veto_threshold)
+            if veto is None:
+                return FinalVerdict(
+                    decision=Decision.BLOCK,
+                    confidence=max(probability, 0.9),
+                    summary="Bo luat phat hien bang chung cung (ho ma doc / C2).",
+                    deciding_stage=Stage.RULES,
+                )
             return FinalVerdict(
-                decision=Decision.BLOCK,
-                confidence=max(probability, 0.9),
-                summary="Bo luat phat hien bang chung cung (ho ma doc / C2).",
-                deciding_stage=Stage.RULES,
+                decision=Decision.WARN,
+                confidence=probability,
+                summary=veto,
+                deciding_stage=Stage.ML_DYNAMIC,
             )
 
-        ml = self._settings.ml
         if probability >= ml.block_threshold:
             return FinalVerdict(
                 Decision.BLOCK, probability,
@@ -148,6 +156,41 @@ class MLVerdictEngine:
             f"Diem hop nhat {probability:.1%} duoi nguong canh bao.",
             Stage.FUSION if len(weighted) > 1 else deciding,
         )
+
+
+#: Dau hieu cho thay bo luat co bang chung CUNG, khong chi la suy doan tu
+#: signature. Khi CAPE goi dung ten ho ma doc hoac boc tach duoc dia chi C2 tu
+#: bo nho thi mo hinh khong duoc phep phu quyet.
+HARD_EVIDENCE_MARKERS = ("ho ma doc", "c2")
+
+
+def _ml_vetoes(
+    dynamic_card: ScoreCard | None, rules_card: ScoreCard, threshold: float
+) -> str | None:
+    """Mo hinh dong co duoc ha CHAN xuong CANH BAO khong? Tra ve ly do, hoac None.
+
+    Chi phu quyet khi ca ba dieu kien cung dung:
+      1. Tinh nang duoc bat (``AMP_ML_VETO_THRESHOLD`` > 0),
+      2. Mo hinh dong THUC SU chay duoc va rat chac mau sach,
+      3. Bo luat khong co bang chung cung.
+
+    Dieu kien 2 quan trong: bao cao rong cung cho xac suat thap, nhung do la vi
+    sandbox khong quan sat duoc gi chu khong phai vi mau sach.
+    """
+    if threshold <= 0.0:
+        return None
+    if dynamic_card is None or not dynamic_card.enabled:
+        return None
+    if dynamic_card.probability >= threshold:
+        return None
+    reasons = " ".join(rules_card.reasons).lower()
+    if any(marker in reasons for marker in HARD_EVIDENCE_MARKERS):
+        return None
+    return (
+        f"ML phu quyet: mo hinh dong cham {dynamic_card.probability:.1%} "
+        f"(duoi nguong {threshold:.0%}) va bo luat khong co bang chung cung, "
+        "nen ha tu CHAN xuong CANH BAO."
+    )
 
 
 def _find(cards: Sequence[ScoreCard], stage: Stage) -> ScoreCard | None:
