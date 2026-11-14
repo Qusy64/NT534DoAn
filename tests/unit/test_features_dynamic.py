@@ -12,7 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from amp.ml.features_dynamic import dynamic_features_to_vector, extract_dynamic_features
+from amp.ml.features_dynamic import (
+    categorise_api,
+    dynamic_features_to_vector,
+    extract_dynamic_features,
+)
 from amp.ml.schema import DYNAMIC_FEATURES
 from amp.models import SandboxReport
 from amp.sandbox.cuckoo_legacy import normalise_cuckoo_report
@@ -122,3 +126,44 @@ def test_vector_matches_schema_order(real_report: SandboxReport) -> None:
     vector = dynamic_features_to_vector(extract_dynamic_features(real_report))
     assert len(vector) == len(DYNAMIC_FEATURES)
     assert vector[DYNAMIC_FEATURES.index("n_signatures")] == 37.0
+
+
+# ---- Phan nhom API tang Nt* (loi lam lech mien Cuckoo -> CAPE) ----
+#
+# Cuckoo ghi API tang Win32 (CreateFileW, ReadFile); CAPE hook sau hon va ghi
+# API tang Nt* (NtOpenFile, NtQueryInformationFile). Bang tu khoa ban dau chi
+# bat tang Win32, nen cung mot hanh vi doc file bi xep vao "file" khi chay
+# Cuckoo nhung roi vao "misc" khi chay CAPE. Do chinh la dac trung quan trong
+# nhat cua mo hinh dong (api_ratio_file), nen sai o day lam lech ca mo hinh.
+
+@pytest.mark.parametrize("api", [
+    "NtOpenFile", "NtSetInformationFile", "NtQueryInformationFile",
+    "NtQueryAttributesFile", "NtQueryFullAttributesFile", "NtQueryDirectoryFile",
+    "NtDeviceIoControlFile", "NtWriteFile", "NtReadFile",
+])
+def test_nt_file_apis_are_grouped_as_file(api: str) -> None:
+    assert categorise_api(api) == "file"
+
+
+@pytest.mark.parametrize("api", [
+    "NtQueryKey", "NtEnumerateKey", "NtEnumerateValueKey", "RegCloseKey", "NtDeleteKey",
+])
+def test_nt_registry_apis_are_grouped_as_registry(api: str) -> None:
+    assert categorise_api(api) == "registry"
+
+
+@pytest.mark.parametrize("api", [
+    "NtAllocateVirtualMemory", "NtProtectVirtualMemory", "NtMapViewOfSection",
+    "LdrLoadDll", "NtCreateUserProcess", "NtResumeThread",
+])
+def test_nt_process_apis_are_grouped_as_process(api: str) -> None:
+    assert categorise_api(api) == "process"
+
+
+def test_time_api_is_not_mistaken_for_file_api() -> None:
+    # GetSystemTimeAsFileTime co chu "file" nhung lay THOI GIAN, khong cham file.
+    assert categorise_api("GetSystemTimeAsFileTime") == "system"
+
+
+def test_unknown_api_still_falls_back_to_misc() -> None:
+    assert categorise_api("SomeVendorSpecificCall") == "misc"

@@ -31,23 +31,64 @@ API_CATEGORIES = (
     "misc",
 )
 
-# Dung khi bao cao chi co apistats (khong co chi tiet tung call).
+#: Vai API mang ten gay nham, phai xet TRUOC bang tu khoa ben duoi.
+#:
+#: ``GetSystemTimeAsFileTime`` co chu "file" nhung chi lay gio he thong - xep
+#: no vao nhom file thi tinh sai ty le thao tac tep, ma do lai la dac trung
+#: nang nhat cua mo hinh dong.
+API_NAME_EXCEPTIONS = (
+    ("system", ("getsystemtimeasfiletime", "getfileversioninfo")),
+)
+
+#: Tu khoa de xep mot API vao nhom chuc nang.
+#:
+#: PHAI phu CA HAI tang ten goi, vi hai sandbox ghi khac nhau:
+#:   * Cuckoo (tap MalBehavD dung de huan luyen) ghi ten tang Win32:
+#:     ``CreateFileW``, ``ReadFile``, ``RegQueryValueExA``...
+#:   * CAPEv2 (chay that) hook sau hon va ghi ten tang Nt*:
+#:     ``NtOpenFile``, ``NtQueryInformationFile``, ``NtQueryKey``...
+#:
+#: Bang dau tien chi co tu khoa tang Win32. Hau qua do duoc tren 60 bao cao
+#: CAPE that: 7.401 lan goi ``ntsetinformationfile``, 6.868 lan ``ntopenfile``,
+#: 3.219 lan ``ntqueryinformationfile`` deu roi vao nhom "misc" thay vi "file".
+#: Cung mot hanh vi doc ghi tep bi dem vao hai nhom khac nhau tuy sandbox, nen
+#: ``api_ratio_file`` - dac trung chiem hon nua trong so cua mo hinh dong -
+#: tut tu 0,1384 (luc huan luyen) xuong 0,0259 (luc chay that).
 API_NAME_HINTS = (
     ("process", ("createprocess", "openprocess", "terminateprocess", "createremotethread",
-                 "writeprocessmemory", "virtualalloc", "ntopenprocess", "resumethread")),
+                 "writeprocessmemory", "virtualalloc", "ntopenprocess", "resumethread",
+                 # tang Nt* cua CAPE
+                 "ntcreateuserprocess", "ntterminateprocess", "ntallocatevirtualmemory",
+                 "ntprotectvirtualmemory", "ntreadvirtualmemory", "ntwritevirtualmemory",
+                 "ntmapviewofsection", "ntunmapviewofsection", "ntcreatethread",
+                 "ntresumethread", "ntsuspendthread", "ntsetcontextthread",
+                 "ldrloaddll", "ldrgetdllhandle", "ldrgetprocedureaddress")),
     ("registry", ("regopen", "regset", "regquery", "regcreate", "regdelete", "ntopenkey",
-                  "ntsetvalue", "ntqueryvalue")),
+                  "ntsetvalue", "ntqueryvalue",
+                  # tang Nt* cua CAPE
+                  "regclose", "regenum", "ntcreatekey", "ntdeletekey", "ntquerykey",
+                  "ntenumeratekey", "ntenumeratevaluekey", "ntdeletevaluekey",
+                  "ntqueryvaluekey", "ntsetvaluekey", "ntrenamekey")),
     ("file", ("createfile", "readfile", "writefile", "deletefile", "findfirstfile",
-              "movefile", "copyfile", "ntcreatefile", "setfile")),
+              "movefile", "copyfile", "ntcreatefile", "setfile",
+              # tang Nt* cua CAPE
+              "ntopenfile", "ntreadfile", "ntwritefile", "ntdeletefile",
+              "ntsetinformationfile", "ntqueryinformationfile", "ntqueryattributesfile",
+              "ntqueryfullattributesfile", "ntquerydirectoryfile", "ntdeviceiocontrolfile",
+              "ntopendirectoryobject", "getfileattributes", "getfilesize", "getfiletype")),
     ("network", ("internet", "httpopen", "httpsend", "wsasend", "wsarecv", "connect",
-                 "send", "recv", "getaddrinfo", "dnsquery", "urldownload")),
+                 "send", "recv", "getaddrinfo", "dnsquery", "urldownload",
+                 "wsastartup", "wsasocket", "closesocket", "gethostby", "winhttp")),
     ("synchronisation", ("createmutex", "openmutex", "createevent", "waitforsingle",
-                         "ntcreatemutant")),
+                         "ntcreatemutant", "ntopenmutant", "ntreleasemutant",
+                         "ntcreateevent", "ntwaitfor", "ntdelayexecution")),
     ("crypto", ("crypt", "bcrypt", "ncrypt", "cryptacquire", "cryptencrypt", "cryptdecrypt")),
     ("services", ("openservice", "createservice", "startservice", "openscmanager",
-                  "controlservice")),
+                  "controlservice", "deleteservice", "enumservices")),
     ("system", ("isdebuggerpresent", "getsystem", "ntquerysystem", "getcomputername",
-                "getusername", "loadlibrary", "getprocaddress")),
+                "getusername", "loadlibrary", "getprocaddress",
+                "ntqueryinformationtoken", "gettickcount", "queryperformancecounter",
+                "getlocaltime", "getsystemtime", "getversion", "getnativesysteminfo")),
 )
 
 #: Chi giu cac API thuc su thao tac LEN TIEN TRINH KHAC.
@@ -81,12 +122,20 @@ def _count(summary: Mapping[str, Any], key: str) -> int:
     return len(_sequence(summary.get(key)))
 
 
-def _classify_api(name: str) -> str:
+def categorise_api(name: str) -> str:
+    """Xep mot ten API vao nhom chuc nang, phu ca ten Win32 lan ten Nt* cua CAPE."""
     lowered = name.lower()
+    for category, exceptions in API_NAME_EXCEPTIONS:
+        if any(word in lowered for word in exceptions):
+            return category
     for category, hints in API_NAME_HINTS:
         if any(hint in lowered for hint in hints):
             return category
     return "misc"
+
+
+#: Giu ten cu de khong pha ma goi noi bo.
+_classify_api = categorise_api
 
 
 def _iter_calls(behavior: Mapping[str, Any]) -> Iterable[Mapping[str, Any]]:
