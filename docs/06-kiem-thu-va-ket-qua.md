@@ -288,9 +288,9 @@ không còn chỗ nào nhận giá trị mặc định là khoá thật.
 
 | Chỉ số | Giá trị |
 |---|---|
-| Accuracy | 0.9533 |
-| F1 (mã độc) | 0.9528 |
-| ROC-AUC | 0.9787 |
+| Accuracy | 0.9553 |
+| F1 (mã độc) | 0.9550 |
+| ROC-AUC | 0.9808 |
 | Hiệu chỉnh được chọn | `none` (GradientBoosting vốn đã khá chuẩn) |
 
 > Bản trước dùng dữ liệu mô phỏng cho tầng này. Đã thay bằng dữ liệu thật;

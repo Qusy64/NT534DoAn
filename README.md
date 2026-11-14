@@ -122,7 +122,7 @@ Các bước trong `[ ]` chỉ chạy khi `AMP_ML_ENABLED=1`.
 | Tầng | Tập dữ liệu | Số mẫu | Accuracy | ROC-AUC | Ngưỡng tại FPR 1% |
 |---|---|---|---|---|---|
 | Tĩnh (PE header) | ClaMP | 5.210 | 0.9933 | 0.9994 | 0.591 → bắt 99.45% |
-| Động (hành vi) | MalBehavD-V1 (Cuckoo thật) | 2.570 | 0.9533 | 0.9787 | 0.787 → bắt 93.39% |
+| Động (hành vi) | MalBehavD-V1 (Cuckoo thật) | 2.570 | 0.9553 | 0.9808 | 0.887 → bắt 93.00% |
 
 Ngưỡng **không đặt tay**: suy ngược từ ràng buộc "được phép chặn nhầm bao nhiêu
 phần trăm file lành tính".

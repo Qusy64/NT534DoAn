@@ -219,9 +219,9 @@ cho bộ luật, thay vì trả về một con số vô nghĩa.
 
 | Chỉ số | Giá trị |
 |---|---|
-| Accuracy | **0.9533** |
-| Precision / Recall / F1 (mã độc) | 0.9641 / 0.9416 / 0.9528 |
-| ROC-AUC | 0.9787 |
+| Accuracy | **0.9553** |
+| Precision / Recall / F1 (mã độc) | 0.9606 / 0.9494 / 0.9550 |
+| ROC-AUC | 0.9808 |
 | Cross-validation | 0.9521 |
 | Số đặc trưng | 160 (11 tỷ lệ + 1 cờ + 148 API có/không) |
 | Hiệu chỉnh được chọn | **none** — xem §6.3 |
@@ -293,10 +293,10 @@ Mô hình **động** (MalBehavD-V1):
 
 | FPR mục tiêu | Ngưỡng | FPR thực tế | Bắt được |
 |---|---|---|---|
-| 0.1% | 0.939 | 0.00% | 87.16% |
-| 0.5% | 0.902 | 0.39% | 89.49% |
-| **1.0%** | **0.787** | **0.78%** | **93.39%** |
-| 5.0% | 0.368 | 4.67% | 95.72% |
+| 0.1% | 0.983 | 0.00% | 87.16% |
+| 0.5% | 0.887 | 0.39% | 93.00% |
+| **1.0%** | **0.887** | **0.39%** | **93.00%** |
+| 5.0% | 0.477 | 3.89% | 95.33% |
 
 `make train-static` in thẳng ra khuyến nghị đặt `AMP_ML_BLOCK_THRESHOLD` bao
 nhiêu — một câu có thể đưa thẳng vào báo cáo và bảo vệ được.

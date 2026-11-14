@@ -87,3 +87,36 @@ def test_dynamic_trainer_needs_both_classes(tmp_path: Path) -> None:
 def test_dynamic_cli_requires_a_data_source(capsys) -> None:
     with pytest.raises(SystemExit):
         train_dynamic.main([])
+
+
+# ---- Bo dac trung ty le (lech mien Cuckoo -> CAPE) ----
+#
+# api_ratio_file tut tu 0,1384 luc huan luyen (Cuckoo) xuong 0,0259 luc chay
+# that (CAPE) vi hai sandbox hook tap API khac nhau. Do tren 140 bao cao CAPE:
+# bo nhom dac trung nay va dung cay sau hon cho ROC-AUC 0,9929 -> 0,9952, va
+# bien an toan voi mau lanh tinh tot gap doi (0,058 -> 0,029).
+
+def test_drop_ratio_features_removes_them_from_the_model(tmp_path: Path) -> None:
+    vectors, labels = synthesise_dynamic_corpus(300, seed=5)
+    output = tmp_path / "dyn.joblib"
+    metadata = train_dynamic.train(vectors, labels, output, synthetic=True,
+                                   source="test", drop_ratio_features=True)
+    kept = load_bundle(output).feature_names
+    assert not any(n.startswith("api_ratio") for n in kept)
+    assert len(kept) < len(DYNAMIC_FEATURES)
+    assert metadata["n_features"] == len(kept)
+
+
+def test_ratio_features_are_kept_by_default(tmp_path: Path) -> None:
+    vectors, labels = synthesise_dynamic_corpus(300, seed=5)
+    output = tmp_path / "dyn.joblib"
+    train_dynamic.train(vectors, labels, output, synthetic=True, source="test")
+    assert any(n.startswith("api_ratio") for n in load_bundle(output).feature_names)
+
+
+def test_max_depth_reaches_the_estimator(tmp_path: Path) -> None:
+    vectors, labels = synthesise_dynamic_corpus(300, seed=5)
+    output = tmp_path / "dyn.joblib"
+    metadata = train_dynamic.train(vectors, labels, output, synthetic=True,
+                                   source="test", max_depth=5)
+    assert metadata["max_depth"] == 5

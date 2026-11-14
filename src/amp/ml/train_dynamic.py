@@ -49,6 +49,8 @@ def train(
     source: str,
     random_state: int = 42,
     feature_names: tuple[str, ...] = DYNAMIC_FEATURES,
+    drop_ratio_features: bool = False,
+    max_depth: int = 3,
 ) -> dict[str, Any]:
     from sklearn.ensemble import GradientBoostingClassifier
     from sklearn.metrics import classification_report, confusion_matrix, roc_auc_score
@@ -57,6 +59,20 @@ def train(
     if len(set(labels)) < 2:
         raise SystemExit("Can ca mau lanh tinh (0) va mau doc hai (1) de huan luyen.")
 
+    if drop_ratio_features:
+        # Cac dac trung ``api_ratio_*`` la ty le loi goi theo nhom chuc nang, va
+        # chung lech manh giua hai sandbox: Cuckoo (du lieu huan luyen) hook ten
+        # tang Win32, CAPEv2 (luc chay that) hook ten tang Nt*. Do duoc tren 140
+        # bao cao CAPE that: api_ratio_file tut tu 0,1384 xuong 0,0259 - tuc la
+        # dac trung nang nhat cua mo hinh lai chinh la cai khong on dinh nhat.
+        #
+        # Viec chon bo chung dua tren TEN dac trung, khong nhin vao du lieu, nen
+        # khong gay ro ri sang tap danh gia.
+        keep = [i for i, name in enumerate(feature_names)
+                if not name.startswith("api_ratio")]
+        vectors = [[row[i] for i in keep] for row in vectors]
+        feature_names = tuple(feature_names[i] for i in keep)
+
     # Chia ba phan nhu ben mo hinh tinh: hoc / hieu chinh / danh gia.
     x_rest, x_test, y_rest, y_test = train_test_split(
         vectors, labels, test_size=0.2, random_state=random_state, stratify=labels
@@ -64,7 +80,7 @@ def train(
     x_train, x_calib, y_train, y_calib = train_test_split(
         x_rest, y_rest, test_size=0.25, random_state=random_state, stratify=y_rest
     )
-    model = GradientBoostingClassifier(random_state=random_state)
+    model = GradientBoostingClassifier(random_state=random_state, max_depth=max_depth)
     model.fit(x_train, y_train)
 
     raw_probabilities = model.predict_proba(x_test)[:, 1]
@@ -88,6 +104,8 @@ def train(
         "source": source,
         "dataset_rows": len(labels),
         "n_features": len(feature_names),
+        "max_depth": max_depth,
+        "ratio_features_dropped": drop_ratio_features,
         "rows_train": len(y_train),
         "rows_calibration": len(y_calib),
         "rows_test": len(y_test),
@@ -140,6 +158,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="sinh N mau mo phong - CHI de chay thu, khong dung bao cao")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     parser.add_argument("--random-state", type=int, default=42)
+    parser.add_argument("--drop-ratio-features", action="store_true",
+                        help="bo nhom dac trung api_ratio_* - chung lech manh giua "
+                             "Cuckoo va CAPE (xem docs/04)")
+    parser.add_argument("--max-depth", type=int, default=3,
+                        help="do sau cay cua GradientBoosting")
     args = parser.parse_args(argv)
 
     if args.malbehavd:
@@ -148,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
             vectors, labels, args.output,
             synthetic=False, source=f"MalBehavD-V1 ({args.malbehavd.name})",
             random_state=args.random_state, feature_names=feature_names,
+            drop_ratio_features=args.drop_ratio_features, max_depth=args.max_depth,
         )
     elif args.reports_dir and args.labels:
         vectors, labels = load_report_corpus(args.reports_dir, args.labels)
@@ -159,6 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         metadata = train(
             vectors, labels, args.output,
             synthetic=False, source=str(args.reports_dir),
+            drop_ratio_features=args.drop_ratio_features, max_depth=args.max_depth,
             random_state=args.random_state,
         )
     elif args.bootstrap:

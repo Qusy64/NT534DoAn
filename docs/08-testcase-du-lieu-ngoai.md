@@ -148,7 +148,7 @@ testcase 4 không miễn phí**. Cùng bộ luật đó, khi gặp phần mềm 
 
 ### Cách sửa đã đo được: cho ML quyền phủ quyết
 
-Mô hình động chấm đúng cả ba phần mềm bị chặn oan: **0,033 / 0,058 / 0,038** — thấp hơn ngưỡng
+Mô hình động chấm đúng cả ba phần mềm bị chặn oan: **0,0105 / 0,0114 / 0,0101** — thấp hơn ngưỡng
 chặn 0,80 rất xa. Nó biết chúng sạch, nhưng tầng hợp nhất nối luật và ML bằng OR nên luật thắng.
 
 `AMP_ML_VETO_THRESHOLD` cho phép ML hạ **CHẶN** xuống **CẢNH BÁO** khi nó rất chắc mẫu sạch.
@@ -157,7 +157,7 @@ chặn 0,80 rất xa. Nó biết chúng sạch, nhưng tầng hợp nhất nối
 | | Chặn nhầm | Phát hiện |
 |---|---|---|
 | Tắt phủ quyết (mặc định) | 37,5% | 100% |
-| **Bật ở 0,10** | **0,0%** | **97,3%** |
+| **Bật ở 0,03** | **0,0%** | **98,0%** |
 
 Ba điều kiện phải cùng đúng thì ML mới được phủ quyết:
 
@@ -167,8 +167,8 @@ Ba điều kiện phải cùng đúng thì ML mới được phủ quyết:
 3. Bộ luật **không có bằng chứng cứng** — khi CAPE gọi đúng tên họ mã độc hoặc bóc tách được
    địa chỉ C2 từ bộ nhớ thì mô hình không được phép phủ quyết
 
-Chọn ngưỡng 0,10 từ dữ liệu: chỉ **4/140** mẫu mã độc nằm dưới mức này, trong khi cả ba phần mềm
-bị chặn oan đều dưới 0,06. Mặc định vẫn **tắt** vì chỉ mới đo trên 3 mẫu lành tính chạy được —
+Chọn ngưỡng 0,03 từ dữ liệu: chỉ **3/140** mẫu mã độc nằm dưới mức này, trong khi cả ba phần mềm
+bị chặn oan đều ở khoảng 0,010–0,011. Mặc định vẫn **tắt** vì chỉ mới đo trên 3 mẫu lành tính chạy được —
 cần thêm mẫu trước khi bật trong cấu hình chuẩn.
 
 ### Một hạn chế của sandbox cần nói rõ
