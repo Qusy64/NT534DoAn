@@ -210,6 +210,14 @@ lệch thang hoàn toàn, và hậu quả quan sát được là: **một báo c
 0.78 còn một trojan thật chỉ 0.50**. Đã bỏ hai đặc trưng đếm thô, chỉ giữ tỷ lệ
 và cờ có/không. Bỏ xong thì accuracy **tăng** 0.9377 → 0.9533.
 
+**(a′) Rồi chính nhóm "tỷ lệ" cũng phải bỏ nốt.** Khi có báo cáo CAPE thật để đối
+chiếu thì lộ ra: `api_ratio_file` — đặc trưng nặng nhất của mô hình — tụt từ
+**0.1384** lúc huấn luyện (Cuckoo) xuống **0.0259** lúc chạy (CAPE), vì hai sandbox
+hook hai tầng tên API khác nhau. Đặc trưng quan trọng nhất lại là cái bất ổn nhất.
+Bỏ cả nhóm `api_ratio_*` và tăng độ sâu cây lên 5, đo trên 140 báo cáo CAPE thật:
+tỷ lệ bắt được ở ngưỡng 0.80 **tăng 31.4% → 47.1%**, còn xác suất cao nhất gán cho
+phần mềm hợp pháp **giảm 0.0581 → 0.0114**. Xem `--drop-ratio-features`.
+
 **(b) Không ngoại suy ra ngoài vùng đã thấy.**
 Báo cáo không có lời gọi API nào → vector toàn 0, một vùng mô hình chưa bao giờ
 gặp. Nay `DynamicPredictor` **từ chối chấm điểm** trong trường hợp đó và nhường
@@ -222,12 +230,12 @@ cho bộ luật, thay vì trả về một con số vô nghĩa.
 | Accuracy | **0.9553** |
 | Precision / Recall / F1 (mã độc) | 0.9606 / 0.9494 / 0.9550 |
 | ROC-AUC | 0.9808 |
-| Cross-validation | 0.9521 |
-| Số đặc trưng | 160 (11 tỷ lệ + 1 cờ + 148 API có/không) |
+| Cross-validation | 0.9603 |
+| Số đặc trưng | 151 (1 cờ + 150 API có/không — đã bỏ 9 tỷ lệ) |
 | Hiệu chỉnh được chọn | **none** — xem §6.3 |
 
-Đặc trưng quan trọng nhất: `api_ratio_file`, `has_api:createprocessinternalw`,
-`api_ratio_network`, `api_ratio_system` — đều là tín hiệu hành vi thật, không
+Đặc trưng quan trọng nhất: `has_api:createprocessinternalw` và các cờ gọi API khác
+— đều là tín hiệu hành vi thật, không
 phải dấu vết của cách thu thập dữ liệu.
 
 ## 6. Hiệu chỉnh xác suất và chọn ngưỡng theo ràng buộc nghiệp vụ
