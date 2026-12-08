@@ -162,6 +162,7 @@ khác của hệ thống cũ: [docs/07](docs/07-doi-chieu-cu-moi.md).
 | [07 — Đối chiếu cũ/mới](docs/07-doi-chieu-cu-moi.md) | Bằng chứng hệ thống mới tốt hơn, trên dữ liệu thật |
 | [08 — Testcase dữ liệu ngoài](docs/08-testcase-du-lieu-ngoai.md) | MalwareBazaar, EMBER2024, 150 báo cáo CAPEv2 thật (`make tc2`/`tc3`/`tc4`) |
 | [09 — Hướng dẫn demo](docs/09-huong-dan-demo.md) | Kịch bản trình bày từng bước để seminar hoặc quay video |
+| [10 — Kịch bản quay video](docs/10-kich-ban-quay-video.md) | Bảy cảnh quay kèm lời thoại, và cách tự ghi terminal thành MP4/GIF |
 
 ## ⚠️ Cảnh báo bảo mật quan trọng
 

@@ -66,17 +66,17 @@ nào một mình bắt được bao nhiêu mẫu:
 
 | Tín hiệu đứng một mình | Bắt được | Chỉ riêng nó bắt |
 |---|---|---|
-| Có signature mức 3 (luật cũ) | 150/150 | **28** |
+| Có signature mức 3 (luật cũ) | 150/150 | **33** |
 | `malscore` của CAPE ≥ 6 | 116/150 | 0 |
 | CAPE nhận diện họ mã độc / trích được C2 | 87/150 | 0 |
 | ≥ 2 dấu hiệu hành vi (Run key, kho mật khẩu trình duyệt, tiêm mã) | 19/150 | 0 |
-| ML động, xác suất ≥ 0.80 | 56/150 | 0 |
+| ML động, xác suất ≥ 0.80 | 66/150 | 0 |
 
 Đọc bảng này:
 
 1. **Luật cũ "đúng" vì dễ dãi.** Cả 150 báo cáo đều có ít nhất một signature mức 3 — kể cả những
    signature như `static_pe_anomaly` (146/150) hay `injection_rwx` (120/150) vốn cũng xuất hiện
-   ở phần mềm hợp lệ bị đóng gói. 28 mẫu bị chặn **chỉ** nhờ tín hiệu này. Không có báo cáo lành
+   ở phần mềm hợp lệ bị đóng gói. 33 mẫu bị chặn **chỉ** nhờ tín hiệu này. Không có báo cáo lành
    tính nên không đo được nó chặn nhầm bao nhiêu — đây chính là việc cần làm khi máy CAPE chạy lại.
 2. **CAPE mạnh hơn Cuckoo thật sự**: 58% mẫu được CAPE gọi đúng tên họ / trích C2 từ bộ nhớ —
    bằng chứng định lượng cho cải tiến 1. Cuckoo của đồ án cũ không có tính năng này.

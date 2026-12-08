@@ -12,3 +12,4 @@
 | [07 — Đối chiếu cũ/mới](07-doi-chieu-cu-moi.md) | Bằng chứng hệ thống mới tốt hơn, trên dữ liệu thật của đồ án cũ |
 | [08 — Testcase dữ liệu ngoài](08-testcase-du-lieu-ngoai.md) | MalwareBazaar, EMBER2024, 150 báo cáo CAPEv2 thật — và 3 lỗi chúng tìm ra |
 | [09 — Hướng dẫn demo](09-huong-dan-demo.md) | Kịch bản trình bày từng bước, nói gì ở mỗi màn, xử lý sự cố |
+| [10 — Kịch bản quay video](10-kich-ban-quay-video.md) | Bảy cảnh quay, lời thoại viết sẵn, cách ghi terminal thành video |

@@ -18,7 +18,7 @@ make install-ml        # bản CÓ Machine Learning (đồ án môn học)
 make install           # bản KHÔNG ML (đồ án thực hành)
 
 # 2. Kiểm tra mọi thứ còn xanh
-make test              # phải thấy "380 passed"
+make test              # phải thấy "414 passed"
 make info              # in cấu hình đang dùng
 ```
 
@@ -223,7 +223,7 @@ make tc4     # 150 báo cáo CAPEv2 thật
 
 Chỉ vào bảng tín hiệu:
 
-> "Tách ra mới thấy: tín hiệu 'có signature mức 3' một mình bắt cả 150 mẫu, và 28 mẫu
+> "Tách ra mới thấy: tín hiệu 'có signature mức 3' một mình bắt cả 150 mẫu, và 33 mẫu
 > bị chặn **chỉ** nhờ nó. Đây là tín hiệu dễ dãi nhất."
 
 **Rồi chạy:**

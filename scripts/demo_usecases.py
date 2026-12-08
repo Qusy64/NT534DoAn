@@ -283,6 +283,9 @@ def main() -> int:
     parser.add_argument("--cape-url", help="dia chi CAPEv2 THAT (khong co thi gia lap)")
     parser.add_argument("--out", type=Path, default=EVIDENCE)
     parser.add_argument("--ml", action="store_true", help="bat tang Machine Learning")
+    parser.add_argument("--pause", type=float, default=0.0, metavar="GIAY",
+                        help="tam dung giua cac use case - de quay video cho nguoi "
+                             "xem kip doc (vi du --pause 4)")
     args = parser.parse_args()
 
     import requests
@@ -377,9 +380,13 @@ def main() -> int:
             ev.log(f"  {key:<18} {value}")
 
         chosen = args.only or list(USE_CASES)
-        for name in chosen:
+        for index, name in enumerate(chosen):
+            if args.pause and index:
+                time.sleep(args.pause)
             try:
                 ev.add(RUNNERS[name](ctx))
+                if args.pause:
+                    time.sleep(args.pause / 2)
             except Exception as exc:                       # mot UC hong khong chan ca lo
                 ev.log(f"  LOI khi chay {name}: {type(exc).__name__}: {exc}")
                 ev.add({"ma": name, "ten": USE_CASES[name], "dat": False,
