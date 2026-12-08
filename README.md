@@ -87,7 +87,7 @@ python -m amp.cli scan mau.exe --json
 ## Kiểm thử
 
 ```bash
-make test        # 411 test
+make test        # 414 test
 make test-e2e    # chỉ test đầu-cuối (mitmdump thật + HTTP thật)
 make coverage    # 87%
 make adversarial # đo độ bền của mô hình trước kỹ thuật né tránh
@@ -158,7 +158,7 @@ khác của hệ thống cũ: [docs/07](docs/07-doi-chieu-cu-moi.md).
 | [03 — Cải tiến 2: archive mã hoá](docs/03-cai-tien-2-ma-hoa-archive.md) | Header, kho cách ly, phòng thủ |
 | [04 — Cải tiến 3: ML](docs/04-cai-tien-3-machine-learning.md) | Đặt ML ở đâu, đặc trưng, kết quả |
 | [05 — Triển khai](docs/05-trien-khai.md) | Cài đặt, cấu hình, kịch bản demo |
-| [06 — Kiểm thử](docs/06-kiem-thu-va-ket-qua.md) | 411 test, các lỗi do e2e và agent rà soát tìm ra |
+| [06 — Kiểm thử](docs/06-kiem-thu-va-ket-qua.md) | 414 test, các lỗi do e2e và agent rà soát tìm ra |
 | [07 — Đối chiếu cũ/mới](docs/07-doi-chieu-cu-moi.md) | Bằng chứng hệ thống mới tốt hơn, trên dữ liệu thật |
 | [08 — Testcase dữ liệu ngoài](docs/08-testcase-du-lieu-ngoai.md) | MalwareBazaar, EMBER2024, 150 báo cáo CAPEv2 thật (`make tc2`/`tc3`/`tc4`) |
 | [09 — Hướng dẫn demo](docs/09-huong-dan-demo.md) | Kịch bản trình bày từng bước để seminar hoặc quay video |
