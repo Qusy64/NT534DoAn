@@ -77,7 +77,14 @@ def serve(handler) -> tuple[ThreadingHTTPServer, int]:
     return srv, port
 
 
-def origin_server(files: dict[str, tuple[bytes, str]]):
+def origin_server(files: dict[str, tuple[bytes, str]],
+                  inline: frozenset[str] = frozenset()):
+    """May chu dong vai trang web phat file.
+
+    Mac dinh moi duong dan deu tra kem ``Content-Disposition: attachment`` -
+    dung nhu mot trang tai file that. Cac duong dan liet ke trong ``inline``
+    thi khong, de trinh duyet hien thang ra (dung khi quay video).
+    """
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a): pass
         def do_GET(self):
@@ -88,8 +95,9 @@ def origin_server(files: dict[str, tuple[bytes, str]]):
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Content-Disposition",
-                             f'attachment; filename="{self.path.lstrip("/")}"')
+            if self.path not in inline:
+                self.send_header("Content-Disposition",
+                                 f'attachment; filename="{self.path.lstrip("/")}"')
             self.end_headers(); self.wfile.write(body)
     return serve(H)
 

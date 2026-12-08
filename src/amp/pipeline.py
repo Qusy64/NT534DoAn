@@ -132,7 +132,10 @@ class AnalysisPipeline:
             )
         if not result.ok:
             shutil.rmtree(workdir, ignore_errors=True)
-            return self._rejected_archive(result.status, result.detail, session_id)
+            return self._rejected_archive(
+                result.status, result.detail, session_id,
+                FileArtifact(path=held.path, filename=held.filename,
+                             size=Path(held.path).stat().st_size, sha256=""))
 
         analysis = self._analyse_artifacts(result.artifacts, password=password)
         if release:
@@ -214,15 +217,28 @@ class AnalysisPipeline:
                     content, filename, "", inspect_archive(content)
                 )
             if not result.ok:
-                return self._rejected_archive(result.status, result.detail, None)
+                return self._rejected_archive(
+                    result.status, result.detail, None,
+                    FileArtifact(path=str(archive_path), filename=filename,
+                                 size=len(content),
+                                 sha256=hashlib.sha256(content).hexdigest()))
             return self._analyse_artifacts(result.artifacts, password=password)
         finally:
             shutil.rmtree(staging, ignore_errors=True)
             shutil.rmtree(workdir, ignore_errors=True)
 
     def _rejected_archive(
-        self, status: ExtractStatus, detail: str, session_id: str | None
+        self,
+        status: ExtractStatus,
+        detail: str,
+        session_id: str | None,
+        artifact: FileArtifact | None = None,
     ) -> AnalysisResult:
+        """Tu choi mot file nen.
+
+        ``artifact`` chi de trang canh bao goi dung TEN FILE bi chan. Khong co
+        no thi nguoi dung chi thay chu "file", khong biet file nao vua bi chan.
+        """
         logger.warning("Tu choi file nen (%s): %s", status.value, detail)
         messages = {
             ExtractStatus.UNSAFE_PATH: "File nen chua duong dan nguy hiem (zip-slip).",
@@ -233,6 +249,7 @@ class AnalysisPipeline:
         return AnalysisResult(
             decision=Decision.BLOCK,
             session_id=session_id,
+            artifact=artifact,
             summary=messages.get(status, "File nen bi tu choi."),
             deciding_stage=Stage.ARCHIVE,
             confidence=1.0,
@@ -366,7 +383,7 @@ class AnalysisPipeline:
                         ml_enabled=self.ml_enabled,
                     )
             if not result.ok:
-                return self._rejected_archive(result.status, result.detail, None)
+                return self._rejected_archive(result.status, result.detail, None, artifact)
             inner = tuple(replace(a, depth=depth + 1) for a in result.artifacts)
             return self._analyse_artifacts(inner, password=None, depth=depth + 1)
         finally:

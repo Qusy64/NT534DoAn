@@ -25,3 +25,9 @@ data/raw/*
 # KHONG BAO GIO dua len git: qua lon, va mot phan la MA DOC THAT.
 data/external/
 demo_evidence/
+
+# Ket qua quay video: giu lai cac ban MP4/GIF va anh man hinh de nop,
+# bo qua ban WEBM (trung noi dung voi MP4 nhung nang hon) va thu muc
+# file trinh duyet tai ve luc chay.
+demo_video/*.webm
+demo_video/downloads/

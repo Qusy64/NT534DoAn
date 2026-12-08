@@ -227,26 +227,67 @@ Mở `bang-trinh-bay.html`, để nguyên trên màn hình khi trả lời câu 
 
 ---
 
-## Quay phần terminal tự động
+## Quay tự động — không cần quay tay
 
-Nếu muốn một đoạn terminal sạch, không gõ nhầm:
+Toàn bộ video ở trên đã được quay sẵn bằng máy. Một lệnh duy nhất:
 
 ```bash
-bash scripts/record_demo.sh
+make video
 ```
 
 Sinh ra trong `demo_video/`:
 
-| File | Dùng để |
-|---|---|
-| `usecases.mp4` | Chèn thẳng vào video |
-| `usecases.gif` | Nhúng vào slide hoặc README |
-| `usecases.cast` | Phát lại bằng `asciinema play` |
+| File | Nội dung | Dài |
+|---|---|---|
+| `day-du.mp4` | **Cả hai phần, ghép sẵn** — nộp được luôn | ~4 phút |
+| `usecases.mp4` / `.gif` / `.cast` | Phần terminal | ~2 phút |
+| `browser.mp4` / `.webm` | Phần trình duyệt | ~2 phút |
+| `screens/NN_*.png` | Ảnh từng màn hình, chèn vào slide | 16 ảnh |
+| `downloads/` | File trình duyệt tải về thật, để đối chiếu byte | |
+| `browser_summary.json` | Thành phần nào thật, nào giả lập + kết quả tự kiểm | |
 
-Đổi tốc độ bằng `PAUSE=6 bash scripts/record_demo.sh` (mặc định 4 giây giữa mỗi use case).
+Chạy riêng từng phần: `make video-terminal`, `make video-browser`.
 
-Phần trình duyệt và giao diện web CAPE vẫn phải quay bằng OBS, Win+G hoặc ShareX — công cụ
-dòng lệnh không ghi được cửa sổ đồ hoạ.
+### Phần trình duyệt quay bằng gì
+
+`scripts/record_browser.py` điều khiển một **Chromium thật** qua Playwright, cho nó đi qua
+**proxy mitmproxy thật**. Trình duyệt tự mở trang, tự gõ mật khẩu vào form, tự bấm nút —
+không phải ảnh dựng lại.
+
+Script **tự kiểm 17 điểm** ngay trong lúc quay, không đọc từ log:
+
+- mỗi trang kết quả phải gọi **đúng tên file** vừa bị chặn,
+- file sạch tải về phải **khớp sha256** với bản máy chủ phát ra,
+- use case 2 phải chặn mà **số task của sandbox không tăng**,
+- quay xong còn soi lại ảnh: **không có ảnh trắng** (đo độ lệch chuẩn điểm ảnh) và
+  **không có hai ảnh trùng nhau** (so mã băm) — ảnh trùng nghĩa là một bước không
+  chứng minh được gì.
+
+Thoát với mã khác 0 nếu có điểm nào hỏng, nên chạy được trong CI.
+
+Tuỳ chọn hay dùng:
+
+```bash
+make video-browser                                   # mặc định, CAPE giả lập
+python3 scripts/record_browser.py --dwell 2          # nhanh hơn
+python3 scripts/record_browser.py --ml               # bật tầng ML
+python3 scripts/record_browser.py \
+    --real-cape http://127.0.0.1:18000 \
+    --real-cape-label "cape-ubuntu @ 100.104.117.21:8000 (Tailscale)"
+```
+
+Tuỳ chọn `--real-cape` thêm một cảnh: tải **báo cáo thật** từ máy CAPEv2 của phòng lab qua
+mạng, chấm bằng đúng bộ luật, rồi hiện kết quả. Cảnh này tự bỏ qua nếu không liên lạc được —
+không bịa ra kết quả không đo được.
+
+Đổi tốc độ phần terminal bằng `PAUSE=6 make video-terminal`; chọn cảnh bằng
+`SCENES="test usecases tc5" make video-terminal`.
+
+### Còn thiếu gì
+
+Giao diện **web của CAPE** (trang Django ở cổng 8000) chưa quay được tự động vì cần đăng nhập
+phiên thật. Nếu thầy hỏi, mở trực tiếp trong buổi, hoặc dùng cảnh `--real-cape` ở trên — nó đã
+chứng minh kết nối tới CAPE thật.
 
 ---
 

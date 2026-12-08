@@ -7,8 +7,14 @@
 #
 # Can: asciinema, agg, ffmpeg.  Ket qua nam trong demo_video/.
 #
-# Phan nay chi quay duoc TERMINAL. Phan trinh duyet va giao dien web CAPE
-# phai quay bang cong cu ghi man hinh (OBS, Win+G, ShareX) - xem docs/09.
+# Mac dinh quay TOAN BO kich ban terminal (kiem thu, benchmark, use case,
+# bang chung, testcase 4, testcase 5, dong gop cua ML). Muon quay ngan gon
+# chi 5 use case nhu truoc:
+#
+#     SCENES=usecases bash scripts/record_demo.sh
+#
+# Phan trinh duyet KHONG quay o day - dung scripts/record_browser.py, no
+# dieu khien mot Chromium that di qua proxy that va tu ghi video.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,10 +28,11 @@ done
 mkdir -p "$OUT"
 rm -rf "$REPO/demo_evidence"
 
-CMD="python3 $REPO/scripts/demo_usecases.py --pause $PAUSE"
-[[ -n "${CAPE_URL:-}" ]] && CMD="$CMD --cape-url $CAPE_URL"
+SCENES="${SCENES:-test benchmark usecases evidence tc4 tc5 veto ml}"
+CMD="env PAUSE=$PAUSE SCENES='$SCENES' bash $REPO/scripts/demo_terminal.sh"
+[[ -n "${CAPE_URL:-}" ]] && CMD="env AMP_CAPE_URL=$CAPE_URL $CMD"
 
-echo "Dang ghi... (khoang $((PAUSE * 8)) giay)"
+echo "Dang ghi cac canh: $SCENES"
 asciinema rec -q --overwrite --cols 110 --rows 36 --command "$CMD" "$OUT/usecases.cast"
 
 agg --font-size 15 --theme asciinema "$OUT/usecases.cast" "$OUT/usecases.gif"

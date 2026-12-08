@@ -1,0 +1,241 @@
+{
+ "quay_luc": "2026-12-08T23:56:34+07:00",
+ "trinh_duyet": "Chromium that do Playwright dieu khien",
+ "thanh_phan": {
+  "proxy_mitm": "THAT (tien trinh mitmdump)",
+  "pipeline": "THAT (src/amp/pipeline.py)",
+  "giai_nen_archive": "THAT (pyzipper / py7zr)",
+  "threat_intel": "gia lap (noi dung REST API v3 cua VirusTotal, ma goi van la src/amp/intel/virustotal.py that)",
+  "sandbox_cape": "gia lap",
+  "machine_learning": "TAT"
+ },
+ "bao_cao_cape_that": {
+  "file": "/root/study/UIT/NT534/DoAn/NT534DoAn/demo_video/cape_thuc_te.html",
+  "task": 51,
+  "trang_thai": "reported",
+  "ten_mau": "Bginfo.exe",
+  "may_cape": "cape-ubuntu @ 100.104.117.21:8000 (Tailscale)",
+  "malscore": 0.5,
+  "so_signature": 6,
+  "ttps": [
+   "T1071",
+   "T1027",
+   "T1055",
+   "T1553.002",
+   "T1553"
+  ],
+  "quyet_dinh": "BLOCK",
+  "ly_do": [
+   "Sandbox: 3 canh bao, muc cao nhat = 3.",
+   "MITRE ATT&CK: T1071, T1027, T1055, T1553.002, T1553.",
+   "Chi tiet: The PE file contains TLS callbacks which execute before the entry point and before debugger attachment, commonly used by packers for anti-analysis or pre-EP decryption; The PE file contains an overlay; The PE entry point is located unusually far into its section, indicative of an appended packer stub"
+  ],
+  "giay_tai_bao_cao": 0.1
+ },
+ "tu_kiem": {
+  "dat": 17,
+  "tong": 17,
+  "chi_tiet": [
+   {
+    "kiem_tra": "trang web thuong di qua nguyen ven",
+    "dat": true,
+    "chi_tiet": "Trang web noi bo cua cong ty\n\nDay khong phai file tai ve, nen proxy cho di qua m"
+   },
+   {
+    "kiem_tra": "file sach ve dung tung byte",
+    "dat": true,
+    "chi_tiet": "tai-ve, 188 byte, khop=True"
+   },
+   {
+    "kiem_tra": "threat intel chan dung file known-bad.exe",
+    "dat": true,
+    "chi_tiet": "File bi chan / known-bad.exe"
+   },
+   {
+    "kiem_tra": "sandbox KHONG bi goi den",
+    "dat": true,
+    "chi_tiet": "task truoc=2, sau=2"
+   },
+   {
+    "kiem_tra": "sandbox chan dung file malware.exe",
+    "dat": true,
+    "chi_tiet": "File bi chan / malware.exe"
+   },
+   {
+    "kiem_tra": "hien trang hoi mat khau cho locked-clean.zip",
+    "dat": true,
+    "chi_tiet": "Can mat khau de quet file / locked-clean.zip"
+   },
+   {
+    "kiem_tra": "mat khau sai bi tu choi va dem lan thu",
+    "dat": true,
+    "chi_tiet": "Mat khau khong dung. Con 4 lan thu."
+   },
+   {
+    "kiem_tra": "nhap dung mat khau thi tra lai file goc",
+    "dat": true,
+    "chi_tiet": "tai-ve, nhan={'ten': 'locked-clean.zip', 'byte': 221, 'sha256': '85b737f67275a3fd2918e05d62a73e9d0adfb125790001dd738823697660dc17'}"
+   },
+   {
+    "kiem_tra": "hoi mat khau cho locked-malware.zip",
+    "dat": true,
+    "chi_tiet": "Can mat khau de quet file / locked-malware.zip"
+   },
+   {
+    "kiem_tra": "giai nen ra ma doc thi chan",
+    "dat": true,
+    "chi_tiet": "File bi chan / payload.exe"
+   },
+   {
+    "kiem_tra": "tu mo zip khoa bang 'infected' va thay duoc file ben trong",
+    "dat": true,
+    "chi_tiet": "File bi chan / hoa-don-thang-12.exe"
+   },
+   {
+    "kiem_tra": "7z co mat khau cung duoc hoi",
+    "dat": true,
+    "chi_tiet": "Can mat khau de quet file / locked.7z"
+   },
+   {
+    "kiem_tra": "file qua lon khong bi cho qua im lang",
+    "dat": true,
+    "chi_tiet": "File qua lon de quet / huge.bin"
+   },
+   {
+    "kiem_tra": "chan zip-slip",
+    "dat": true,
+    "chi_tiet": "File bi chan / slip.zip"
+   },
+   {
+    "kiem_tra": "khong co anh trang",
+    "dat": true,
+    "chi_tiet": "16 anh deu co noi dung"
+   },
+   {
+    "kiem_tra": "khong co hai anh trung nhau",
+    "dat": true,
+    "chi_tiet": "moi anh mot noi dung khac nhau"
+   },
+   {
+    "kiem_tra": "video duoc ghi ra",
+    "dat": true,
+    "chi_tiet": "5014592 byte"
+   }
+  ]
+ },
+ "so_man_hinh": 16,
+ "man_hinh": [
+  {
+   "anh": "01_trang_web_thuong.png",
+   "loi_thoai": "Trang web den nguyen ven - proxy khong dung vao duyet web binh thuong.",
+   "url": "http://127.0.0.1:46981/index.html",
+   "tieu_de": "Trang web noi bo"
+  },
+  {
+   "anh": "02_file_sach_doi_chieu.png",
+   "loi_thoai": "So tung byte: ma bam cua ban goc va ban tai ve trung khop hoan toan.",
+   "url": "file:///root/study/UIT/NT534/DoAn/NT534DoAn/demo_video/file_sach_doi_chieu.html",
+   "tieu_de": "Doi chieu file sach"
+  },
+  {
+   "anh": "03_chan_threat_intel.png",
+   "loi_thoai": "Chan sau 0.02 giay - sandbox khong he duoc goi den.",
+   "url": "http://127.0.0.1:46981/known-bad.exe",
+   "tieu_de": "File bi chan"
+  },
+  {
+   "anh": "04_chan_sandbox.png",
+   "loi_thoai": "Chan kem ly do cu the: ten ho ma doc, dia chi C2, ma MITRE ATT&CK.",
+   "url": "http://127.0.0.1:46981/malware.exe",
+   "tieu_de": "File bi chan"
+  },
+  {
+   "anh": "05_hoi_mat_khau.png",
+   "loi_thoai": "Proxy doc header, thay co co ma hoa, va tra ve trang hoi nguoi dung.",
+   "url": "http://127.0.0.1:46981/locked-clean.zip",
+   "tieu_de": "Can mat khau de quet file"
+  },
+  {
+   "anh": "06_mat_khau_sai.png",
+   "loi_thoai": "Sai mat khau: he thong bao con may lan thu, khong cho do vo han.",
+   "url": "http://amp.local/amp/unlock",
+   "tieu_de": "Can mat khau de quet file"
+  },
+  {
+   "anh": "07_hoi_mat_khau_malware.png",
+   "loi_thoai": "Cung mot trang hoi mat khau - he thong chua biet ben trong co gi.",
+   "url": "http://127.0.0.1:46981/locked-malware.zip",
+   "tieu_de": "Can mat khau de quet file"
+  },
+  {
+   "anh": "08_chan_sau_giai_nen.png",
+   "loi_thoai": "Giai nen ra moi thay ma doc - va bi chan o buoc cuoi.",
+   "url": "http://amp.local/amp/unlock",
+   "tieu_de": "File bi chan"
+  },
+  {
+   "anh": "09_tu_mo_infected.png",
+   "loi_thoai": "Khong hoi nguoi dung - he thong tu mo va doc duoc hoa-don-thang-12.exe ben trong.",
+   "url": "http://127.0.0.1:46981/hoa-don-infected.zip",
+   "tieu_de": "File bi chan"
+  },
+  {
+   "anh": "10_hoi_mat_khau_7z.png",
+   "loi_thoai": "Dinh dang 7z co mat khau: cung hoi, cung giai, cung quet.",
+   "url": "http://127.0.0.1:46981/locked.7z",
+   "tieu_de": "Can mat khau de quet file"
+  },
+  {
+   "anh": "11_file_qua_lon.png",
+   "loi_thoai": "Vuot nguong quet - he thong noi thang la khong khang dinh duoc.",
+   "url": "http://127.0.0.1:46981/huge.bin",
+   "tieu_de": "File qua lon de quet"
+  },
+  {
+   "anh": "12_zip_slip.png",
+   "loi_thoai": "Duong dan vuot ra ngoai thu muc - chan tu tang giai nen.",
+   "url": "http://127.0.0.1:46981/slip.zip",
+   "tieu_de": "File bi chan"
+  },
+  {
+   "anh": "13_cape_that.png",
+   "loi_thoai": "Bginfo.exe - cong cu that cua Microsoft - bi bo luat ket luan BLOCK. Day la chan nham that.",
+   "url": "file:///root/study/UIT/NT534/DoAn/NT534DoAn/demo_video/cape_thuc_te.html",
+   "tieu_de": "Bao cao CAPEv2 that"
+  },
+  {
+   "anh": "14_bang_so_lieu.png",
+   "loi_thoai": "Ba con so dau trang tom tat ca do an.",
+   "url": "file:///root/study/UIT/NT534/DoAn/NT534DoAn/bang-trinh-bay.html",
+   "tieu_de": "Bang trinh bay AMP"
+  },
+  {
+   "anh": "15_bang_testcase.png",
+   "loi_thoai": "Nam testcase, moi cai do mot thu khac nhau.",
+   "url": "file:///root/study/UIT/NT534/DoAn/NT534DoAn/bang-trinh-bay.html",
+   "tieu_de": "Bang trinh bay AMP"
+  },
+  {
+   "anh": "16_bang_tin_hieu.png",
+   "loi_thoai": "Tach tung tin hieu ra moi biet cai nao that su bat duoc ma doc.",
+   "url": "file:///root/study/UIT/NT534/DoAn/NT534DoAn/bang-trinh-bay.html",
+   "tieu_de": "Bang trinh bay AMP"
+  }
+ ],
+ "file_tai_ve": [
+  {
+   "ten": "baocao-sach.txt",
+   "byte": 188,
+   "sha256": "e5e9fc6e3b52b21cf1349811a28574a22cf4fd055609e6fb8dcdd325a97ffb15"
+  },
+  {
+   "ten": "locked-clean.zip",
+   "byte": 221,
+   "sha256": "85b737f67275a3fd2918e05d62a73e9d0adfb125790001dd738823697660dc17"
+  }
+ ],
+ "video": {
+  "webm": "browser.webm",
+  "mp4": "browser.mp4"
+ }
+}

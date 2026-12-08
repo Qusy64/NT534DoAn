@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+#
+# Ghep phan terminal va phan trinh duyet thanh MOT video hoan chinh.
+#
+#     bash scripts/make_full_video.sh
+#
+# Can co truoc hai phan:
+#     bash scripts/record_demo.sh        -> demo_video/usecases.mp4   (terminal)
+#     python3 scripts/record_browser.py  -> demo_video/browser.mp4    (trinh duyet)
+#
+# Thu tu: terminal truoc (so lieu, kiem thu), trinh duyet sau (nguoi dung thay
+# gi) - de video ket thuc dung o man "Cam on thay va cac ban".
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$REPO/demo_video"
+W=1280; H=800; FPS=25
+
+command -v ffmpeg >/dev/null || { echo "Thieu ffmpeg"; exit 1; }
+for part in usecases.mp4 browser.mp4; do
+  [[ -f "$OUT/$part" ]] || { echo "Thieu $OUT/$part - xem phan dau file nay"; exit 1; }
+done
+
+# Hai phan co do phan giai khac nhau (terminal 1008x776, trinh duyet 1280x800),
+# nen phai dua ve cung khung hinh truoc khi noi, neu khong ffmpeg se tu choi.
+fit="scale=$W:$H:force_original_aspect_ratio=decrease,\
+pad=$W:$H:(ow-iw)/2:(oh-ih)/2:color=0x0b1220,fps=$FPS,setsar=1"
+
+ffmpeg -y -loglevel error \
+  -i "$OUT/usecases.mp4" -i "$OUT/browser.mp4" \
+  -filter_complex "[0:v]$fit[a];[1:v]$fit[b];[a][b]concat=n=2:v=1:a=0[v]" \
+  -map "[v]" -c:v libx264 -pix_fmt yuv420p -crf 22 -movflags +faststart \
+  "$OUT/day-du.mp4"
+
+dur() { ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" | cut -d. -f1; }
+printf '\nXong: %s\n' "$OUT/day-du.mp4"
+printf '  phan terminal    %3s giay\n' "$(dur "$OUT/usecases.mp4")"
+printf '  phan trinh duyet %3s giay\n' "$(dur "$OUT/browser.mp4")"
+printf '  tong             %3s giay  (%s byte)\n' \
+       "$(dur "$OUT/day-du.mp4")" "$(stat -c%s "$OUT/day-du.mp4")"

@@ -86,6 +86,17 @@ usecases:                  ## Chay 5 use case bao ve, thu bang chung vao demo_ev
 usecases-cape:             ## Nhu tren nhung dung CAPE THAT (CAPE_URL=http://...)
 	$(PY) scripts/demo_usecases.py --cape-url $(CAPE_URL)
 
+video-terminal:            ## Quay phan TERMINAL thanh MP4/GIF (can asciinema, agg)
+	bash scripts/record_demo.sh
+
+video-browser:             ## Quay phan TRINH DUYET bang Chromium that (can playwright)
+	$(PY) scripts/record_browser.py
+
+video:                     ## Quay ca hai phan roi ghep thanh demo_video/day-du.mp4
+	bash scripts/record_demo.sh
+	$(PY) scripts/record_browser.py
+	bash scripts/make_full_video.sh
+
 dashboard:                 ## Bang trinh bay cho seminar / quay video (web)
 	$(PY) scripts/demo_dashboard.py
 
