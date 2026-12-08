@@ -24,3 +24,4 @@ data/raw/*
 # Du lieu ngoai (EMBER2024, bao cao CAPE tu HuggingFace, mau MalwareBazaar).
 # KHONG BAO GIO dua len git: qua lon, va mot phan la MA DOC THAT.
 data/external/
+demo_evidence/
