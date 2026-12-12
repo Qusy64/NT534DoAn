@@ -26,11 +26,31 @@ done
 fit="scale=$W:$H:force_original_aspect_ratio=decrease,\
 pad=$W:$H:(ow-iw)/2:(oh-ih)/2:color=0x0b1220,fps=$FPS,setsar=1"
 
+# Mot lan ghep mot thoi diem. Hai tien trinh ffmpeg cung ghi mot file dau ra
+# se de lai file HONG ma kich thuoc van trong binh thuong - da gap that: file
+# mo duoc, trich duoc anh, nhung giai ma ra 18.021 dong loi.
+KHOA="$OUT/.dang-ghep.lock"
+if ! mkdir "$KHOA" 2>/dev/null; then
+  echo "Dang co mot lan ghep khac chay (hoac con sot $KHOA). Doi, hoac xoa thu muc do." >&2
+  exit 1
+fi
+trap 'rmdir "$KHOA" 2>/dev/null; rm -f "$OUT/.day-du.tmp.mp4"' EXIT
+
+# Ghi ra file tam roi moi doi ten: dung giua chung thi ban cu van nguyen ven,
+# khong bao gio de lai mot day-du.mp4 chay do dang.
 ffmpeg -y -loglevel error \
   -i "$OUT/usecases.mp4" -i "$OUT/browser.mp4" \
   -filter_complex "[0:v]$fit[a];[1:v]$fit[b];[a][b]concat=n=2:v=1:a=0[v]" \
   -map "[v]" -c:v libx264 -pix_fmt yuv420p -crf 22 -movflags +faststart \
-  "$OUT/day-du.mp4"
+  "$OUT/.day-du.tmp.mp4"
+
+# Kiem truoc khi nhan: giai ma toan bo, co loi la khong doi ten.
+loi=$(ffmpeg -v error -i "$OUT/.day-du.tmp.mp4" -f null - 2>&1 | grep -c . || true)
+if [[ "$loi" -gt 0 ]]; then
+  echo "File ghep ra bi hong ($loi dong loi khi giai ma) - giu nguyen ban cu." >&2
+  exit 1
+fi
+mv -f "$OUT/.day-du.tmp.mp4" "$OUT/day-du.mp4"
 
 dur() { ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" | cut -d. -f1; }
 printf '\nXong: %s\n' "$OUT/day-du.mp4"

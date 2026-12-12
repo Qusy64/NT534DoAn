@@ -32,3 +32,7 @@ demo_evidence/
 demo_video.rar
 demo_video/*.webm
 demo_video/downloads/
+
+# Khoa tam khi ghep video
+demo_video/.dang-ghep.lock/
+demo_video/.day-du.tmp.mp4
