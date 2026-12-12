@@ -7,6 +7,8 @@ thieu scikit-learn, file PE loi... deu dan den mot ``ScoreCard`` bi danh dau
 
 from __future__ import annotations
 
+import logging
+import warnings
 from pathlib import Path
 
 from amp.ml.features_dynamic import build_vector, extract_dynamic_features
@@ -14,6 +16,8 @@ from amp.ml.features_static import extract_static_features, features_to_vector
 from amp.ml.model_store import ModelBundle, ModelLoadError, load_bundle
 from amp.ml.schema import DYNAMIC_FEATURES, STATIC_FEATURES
 from amp.models import FileArtifact, SandboxReport, ScoreCard, Stage
+
+logger = logging.getLogger(__name__)
 
 SYNTHETIC_WARNING = (
     "CANH BAO: mo hinh dong dang dung du lieu huan luyen mo phong "
@@ -29,6 +33,15 @@ def _label_for(probability: float, block_threshold: float, warn_threshold: float
     return "clean"
 
 
+def _sklearn_version() -> str:
+    try:
+        import sklearn
+
+        return sklearn.__version__
+    except Exception:
+        return "?"
+
+
 class _BasePredictor:
     stage: Stage = Stage.ML_STATIC
     feature_names: tuple[str, ...] = ()
@@ -38,7 +51,26 @@ class _BasePredictor:
         self._bundle: ModelBundle | None = None
         self._error: str | None = None
         try:
-            self._bundle = load_bundle(self._path, self.feature_names)
+            # scikit-learn canh bao MOT LAN CHO MOI estimator ben trong mo hinh
+            # khi ban huan luyen khac ban dang chay - mot mo hinh ensemble co
+            # the de ra vai chuc dong giong het nhau, lut het dau ra cua lenh.
+            # Gom lai thanh dung mot dong, van noi ro chenh lech phien ban chu
+            # khong nuot di: chenh ban scikit-learn LA mot rui ro that.
+            with warnings.catch_warnings(record=True) as bat_duoc:
+                warnings.simplefilter("always")
+                self._bundle = load_bundle(self._path, self.feature_names)
+            lech = [w for w in bat_duoc
+                    if type(w.message).__name__ == "InconsistentVersionWarning"]
+            if lech:
+                logger.warning(
+                    "%s: mo hinh huan luyen bang scikit-learn %s, dang chay %s "
+                    "(%d estimator). Hay doi chieu du doan truoc khi tin ket qua.",
+                    self._path.name,
+                    getattr(lech[0].message, "original_sklearn_version", "?"),
+                    _sklearn_version(), len(lech))
+            for w in bat_duoc:
+                if w not in lech:                    # canh bao khac van phai thay
+                    warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
         except ModelLoadError as exc:
             self._error = str(exc)
 
