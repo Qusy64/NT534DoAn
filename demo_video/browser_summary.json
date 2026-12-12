@@ -1,5 +1,5 @@
 {
- "quay_luc": "2026-12-08T23:56:34+07:00",
+ "quay_luc": "2026-12-12T21:23:39+07:00",
  "trinh_duyet": "Chromium that do Playwright dieu khien",
  "thanh_phan": {
   "proxy_mitm": "THAT (tien trinh mitmdump)",
@@ -30,7 +30,7 @@
    "MITRE ATT&CK: T1071, T1027, T1055, T1553.002, T1553.",
    "Chi tiet: The PE file contains TLS callbacks which execute before the entry point and before debugger attachment, commonly used by packers for anti-analysis or pre-EP decryption; The PE file contains an overlay; The PE entry point is located unusually far into its section, indicative of an appended packer stub"
   ],
-  "giay_tai_bao_cao": 0.1
+  "giay_tai_bao_cao": 0.8
  },
  "tu_kiem": {
   "dat": 17,
@@ -54,7 +54,7 @@
    {
     "kiem_tra": "sandbox KHONG bi goi den",
     "dat": true,
-    "chi_tiet": "task truoc=2, sau=2"
+    "chi_tiet": "task truoc=1, sau=1"
    },
    {
     "kiem_tra": "sandbox chan dung file malware.exe",
@@ -74,7 +74,7 @@
    {
     "kiem_tra": "nhap dung mat khau thi tra lai file goc",
     "dat": true,
-    "chi_tiet": "tai-ve, nhan={'ten': 'locked-clean.zip', 'byte': 221, 'sha256': '85b737f67275a3fd2918e05d62a73e9d0adfb125790001dd738823697660dc17'}"
+    "chi_tiet": "tai-ve, nhan={'ten': 'locked-clean.zip', 'byte': 221, 'sha256': '06f52675f7ba08ef72c0d05069e7d4a7b97d2ec8485573888d886e5305e5573d'}"
    },
    {
     "kiem_tra": "hoi mat khau cho locked-malware.zip",
@@ -119,7 +119,7 @@
    {
     "kiem_tra": "video duoc ghi ra",
     "dat": true,
-    "chi_tiet": "5014592 byte"
+    "chi_tiet": "6058684 byte"
    }
   ]
  },
@@ -128,7 +128,7 @@
   {
    "anh": "01_trang_web_thuong.png",
    "loi_thoai": "Trang web den nguyen ven - proxy khong dung vao duyet web binh thuong.",
-   "url": "http://127.0.0.1:46981/index.html",
+   "url": "http://127.0.0.1:46833/index.html",
    "tieu_de": "Trang web noi bo"
   },
   {
@@ -139,20 +139,20 @@
   },
   {
    "anh": "03_chan_threat_intel.png",
-   "loi_thoai": "Chan sau 0.02 giay - sandbox khong he duoc goi den.",
-   "url": "http://127.0.0.1:46981/known-bad.exe",
+   "loi_thoai": "Chan sau 0.05 giay - sandbox khong he duoc goi den.",
+   "url": "http://127.0.0.1:46833/known-bad.exe",
    "tieu_de": "File bi chan"
   },
   {
    "anh": "04_chan_sandbox.png",
    "loi_thoai": "Chan kem ly do cu the: ten ho ma doc, dia chi C2, ma MITRE ATT&CK.",
-   "url": "http://127.0.0.1:46981/malware.exe",
+   "url": "http://127.0.0.1:46833/malware.exe",
    "tieu_de": "File bi chan"
   },
   {
    "anh": "05_hoi_mat_khau.png",
    "loi_thoai": "Proxy doc header, thay co co ma hoa, va tra ve trang hoi nguoi dung.",
-   "url": "http://127.0.0.1:46981/locked-clean.zip",
+   "url": "http://127.0.0.1:46833/locked-clean.zip",
    "tieu_de": "Can mat khau de quet file"
   },
   {
@@ -164,7 +164,7 @@
   {
    "anh": "07_hoi_mat_khau_malware.png",
    "loi_thoai": "Cung mot trang hoi mat khau - he thong chua biet ben trong co gi.",
-   "url": "http://127.0.0.1:46981/locked-malware.zip",
+   "url": "http://127.0.0.1:46833/locked-malware.zip",
    "tieu_de": "Can mat khau de quet file"
   },
   {
@@ -176,25 +176,25 @@
   {
    "anh": "09_tu_mo_infected.png",
    "loi_thoai": "Khong hoi nguoi dung - he thong tu mo va doc duoc hoa-don-thang-12.exe ben trong.",
-   "url": "http://127.0.0.1:46981/hoa-don-infected.zip",
+   "url": "http://127.0.0.1:46833/hoa-don-infected.zip",
    "tieu_de": "File bi chan"
   },
   {
    "anh": "10_hoi_mat_khau_7z.png",
    "loi_thoai": "Dinh dang 7z co mat khau: cung hoi, cung giai, cung quet.",
-   "url": "http://127.0.0.1:46981/locked.7z",
+   "url": "http://127.0.0.1:46833/locked.7z",
    "tieu_de": "Can mat khau de quet file"
   },
   {
    "anh": "11_file_qua_lon.png",
    "loi_thoai": "Vuot nguong quet - he thong noi thang la khong khang dinh duoc.",
-   "url": "http://127.0.0.1:46981/huge.bin",
+   "url": "http://127.0.0.1:46833/huge.bin",
    "tieu_de": "File qua lon de quet"
   },
   {
    "anh": "12_zip_slip.png",
    "loi_thoai": "Duong dan vuot ra ngoai thu muc - chan tu tang giai nen.",
-   "url": "http://127.0.0.1:46981/slip.zip",
+   "url": "http://127.0.0.1:46833/slip.zip",
    "tieu_de": "File bi chan"
   },
   {
@@ -231,7 +231,7 @@
   {
    "ten": "locked-clean.zip",
    "byte": 221,
-   "sha256": "85b737f67275a3fd2918e05d62a73e9d0adfb125790001dd738823697660dc17"
+   "sha256": "06f52675f7ba08ef72c0d05069e7d4a7b97d2ec8485573888d886e5305e5573d"
   }
  ],
  "video": {
