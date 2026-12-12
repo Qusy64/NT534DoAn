@@ -51,6 +51,9 @@ USE_CASES = {
     "UC2b": "Hash da biet nhung nam trong ZIP co mat khau",
     "UC4a": "Hash chua biet - file le, day sang CAPEv2",
     "UC4b": "Hash chua biet nhung nam trong ZIP co mat khau",
+    "UC2c": "Trung MISP (khong co tren VirusTotal) - chung minh ca hai nguon intel",
+    "UC5": "Nessus truoc/sau khi nhiem - doi chieu hai ban quet",
+    "UC6": "Tong hop 4 bao cao -> sinh khuyen nghi khac phuc",
     "UC11": "Doi mot byte -> hash khac -> threat intel truot, hanh vi co truot khong",
 }
 EVIDENCE = REPO / "demo_evidence"
@@ -89,6 +92,62 @@ def virustotal_stub(known_bad: set[str], seen: list[dict] | None = None):
     return serve(Handler)
 
 
+def misp_stub(known_bad: set[str], seen: list[dict] | None = None):
+    """MISP gia lap - noi dung REST API that cua MISP.
+
+    Ma goi van la ``src/amp/intel/misp.py`` that, va client van la ``pymisp``
+    that: no tu goi ``/servers/getVersion``, ``/users/view/me`` roi
+    ``POST /attributes/restSearch``. Chi dia chi may chu la gia lap.
+    """
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _json(self, obj):
+            body = json.dumps(obj).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):                           # noqa: N802
+            if "getPyMISPVersion" in self.path:
+                self._json({"version": "2.4.190"})
+            elif "getVersion" in self.path:
+                self._json({"version": "2.4.190", "perm_sync": False,
+                            "perm_sighting": True, "perm_galaxy_editor": False,
+                            "request_encoding": ["gzip"]})
+            elif "users/view/me" in self.path:
+                self._json({"User": {"id": "1", "org_id": "1", "email": "demo@lab.local"},
+                            "Role": {"id": "1", "name": "admin", "perm_site_admin": True,
+                                     "perm_add": True, "perm_auth": True, "perm_sync": False},
+                            "UserSetting": []})
+            else:
+                self._json({})
+
+        def do_POST(self):                          # noqa: N802
+            length = int(self.headers.get("Content-Length") or 0)
+            raw = self.rfile.read(length) if length else b"{}"
+            try:
+                query = json.loads(raw or b"{}")
+            except ValueError:
+                query = {}
+            value = str(query.get("value", ""))
+            trung = value in known_bad
+            if seen is not None:
+                seen.append({"sha256": value, "trung": trung})
+            if "restSearch" in self.path and trung:
+                self._json({"response": {"Attribute": [{
+                    "id": "4821", "event_id": "317", "type": "sha256",
+                    "category": "Payload delivery", "value": value, "to_ids": True,
+                    "Event": {"id": "317", "info": "Emotet campaign 2026-11"}}]}})
+            else:
+                self._json({"response": {"Attribute": []}})
+
+    return serve(Handler)
+
+
 # -------------------------------------------------------------------- ghi chep
 class Evidence:
     """Gom log, HTML va JSON cua mot lan chay vao mot thu muc."""
@@ -108,7 +167,7 @@ class Evidence:
     def save_html(self, name: str, content: bytes) -> str:
         path = self.root / f"{name}.html"
         path.write_bytes(content)
-        return str(path.relative_to(REPO))
+        return goi_duong_dan(path)
 
     def add(self, case: dict) -> None:
         self.cases.append(case)
@@ -128,6 +187,18 @@ def _bo_the(doan: str) -> str:
     import re
 
     return html_mod.unescape(re.sub(r"<[^>]+>", "", doan)).strip()
+
+
+def goi_duong_dan(path: Path) -> str:
+    """Duong dan de doc: rut gon theo repo khi co the, khong thi de nguyen.
+
+    ``--out`` cho phep tro ra NGOAI repo (vi du /tmp khi tu kiem), luc do
+    ``relative_to(REPO)`` nem ValueError va lam sap ca lan chay.
+    """
+    try:
+        return str(Path(path).relative_to(REPO))
+    except ValueError:
+        return str(path)
 
 
 def page_title(html: str) -> str:
@@ -358,13 +429,23 @@ def run_uc11(ctx) -> dict:
                f"nen o day KHONG do duoc gia phai tra cho viec cho no that)")
 
     duong_dan = ev.save_html("UC11_doi_hash_van_bi_chan", bien.content)
-    dat = (goc.status_code == 403 and bien.status_code == 403 and intel_truot
+    tang_goc = goc.headers.get("X-AMP-Stage")
+    ev.log(f"  tang quyet dinh: ban goc='{tang_goc}'  ban doi byte='{tang}'")
+
+    # Phai kiem CA HAI dau cua su tuong phan. Neu chi kiem "ca hai deu bi
+    # chan" thi bit mat threat intel di use case nay VAN dat - luc do no
+    # khong con chung minh dieu gi ve lop ma bam nua.
+    dat = (goc.status_code == 403 and tang_goc == "threat_intel"
+           and (not dem_duoc_task or not sandbox_cho_goc)
+           and bien.status_code == 403 and intel_truot
+           and tang != "threat_intel"
            and (sandbox_cho_bien or not dem_duoc_task))
 
     return {"ma": "UC11", "ten": USE_CASES["UC11"], "dat": dat,
             "chi_tiet": {
                 "ban_goc": {"sha256": ctx.uc11_sha_goc, "http": goc.status_code,
                             "giay": round(giay_goc, 2),
+                            "tang_ra_quyet_dinh": tang_goc,
                             "sandbox_duoc_dung": sandbox_cho_goc if dem_duoc_task else None},
                 "ban_doi_byte": {"sha256": ctx.uc11_sha_bien, "http": bien.status_code,
                                  "giay": round(giay_bien, 2),
@@ -379,8 +460,157 @@ def run_uc11(ctx) -> dict:
             "bang_chung": [duong_dan]}
 
 
-RUNNERS = {"UC1": run_uc1, "UC2a": run_uc2a, "UC2b": run_uc2b,
-           "UC4a": run_uc4a, "UC4b": run_uc4b, "UC11": run_uc11}
+def run_uc2c(ctx) -> dict:
+    """Mau CHI co tren MISP, KHONG co tren VirusTotal.
+
+    UC2 trong tai lieu noi "MISP & VirusTotal". Neu chi thu mau nam tren ca
+    hai thi khong tach bach duoc nguon nao da chan. Mau nay co tinh chi dang
+    ky ben MISP, nen chan duoc tuc la duong MISP that su chay.
+    """
+    requests, ev, base, proxies = ctx.requests, ctx.ev, ctx.base, ctx.proxies
+    ev.log("\n[UC2c] " + USE_CASES["UC2c"])
+
+    truoc = ctx.cape_state.get("tasks", {}).copy()
+    bat_dau = time.time()
+    resp = requests.get(f"{base}/misp-only.exe", proxies=proxies, timeout=180)
+    giay = time.time() - bat_dau
+    chua_dung_sandbox = ctx.cape_state.get("tasks", {}) == truoc
+
+    hoi_misp = [q for q in ctx.misp_seen if q["sha256"] == ctx.misp_sha]
+    hoi_vt = [q for q in ctx.vt_seen if q["sha256"] == ctx.misp_sha]
+    misp_trung = any(q["trung"] for q in hoi_misp)
+    vt_trung = any(q["trung"] for q in hoi_vt)
+    ly_do = reason_lines(resp.text)
+
+    ev.log(f"  sha256 {ctx.misp_sha[:16]}...")
+    ev.log(f"  MISP       : da hoi={bool(hoi_misp)}  TRUNG={misp_trung}")
+    ev.log(f"  VirusTotal : da hoi={bool(hoi_vt)}  trung={vt_trung}  <- khong co ben nay")
+    ev.log(f"  ket qua sau {giay:.2f}s -> HTTP {resp.status_code}, \"{page_title(resp.text)}\"")
+    for dong in ly_do[:4]:
+        ev.log("    - " + dong)
+    ev.log(f"  tang quyet dinh: {resp.headers.get('X-AMP-Stage', '(khong ro)')}")
+
+    duong_dan = ev.save_html("UC2c_chan_vi_trung_MISP", resp.content)
+    dat = resp.status_code == 403 and misp_trung and not vt_trung
+    return {"ma": "UC2c", "ten": USE_CASES["UC2c"], "dat": dat,
+            "chi_tiet": {"http": resp.status_code, "giay": round(giay, 2),
+                         "sha256": ctx.misp_sha,
+                         "misp_trung": misp_trung, "virustotal_trung": vt_trung,
+                         "bo_qua_sandbox": chua_dung_sandbox,
+                         "tang_ra_quyet_dinh": resp.headers.get("X-AMP-Stage"),
+                         "ly_do_chan": ly_do},
+            "bang_chung": [duong_dan]}
+
+
+def run_uc5(ctx) -> dict:
+    """Doi chieu hai ban quet Nessus: may sach vs may sau khi nhiem."""
+    ev = ctx.ev
+    ev.log("\n[UC5] " + USE_CASES["UC5"])
+    from legacy_bridge import nessus_diff
+
+    ket = nessus_diff()
+    truoc, sau = ket["baseline"], ket["sau_nhiem"]
+    ev.log(f"  truoc khi nhiem: {truoc['so_phat_hien']} phat hien  {truoc['theo_muc']}")
+    ev.log(f"  sau khi nhiem  : {sau['so_phat_hien']} phat hien  {sau['theo_muc']}")
+    ev.log(f"  moi xuat hien: {len(ket['moi_xuat_hien'])}   bien mat: {len(ket['bien_mat'])}")
+    for m in ket["cong_moi_mo"]:
+        ev.log(f"    + {m['giao_thuc']}/{m['cong']:<7} {m['ten'][:56]}")
+        if m["ket_qua"]:
+            ev.log(f"        {m['ket_qua'][:100]}")
+
+    so_rui_ro = len(ket["lo_hong_moi_co_rui_ro"])
+    ev.log(f"  LO HONG MOI CO MUC RUI RO: {so_rui_ro}")
+    if so_rui_ro == 0:
+        ev.log("    -> Nessus KHONG phat hien them lo hong nao sau khi nhiem.")
+        ev.log("       Quet lo hong khong thay the duoc sandbox: no do cau hinh va")
+        ev.log("       ban va, khong do hanh vi cua tien trinh dang chay.")
+
+    duong_dan = goi_duong_dan(ctx.ev.root / "UC5_nessus_truoc_sau.json")
+    (ctx.ev.root / "UC5_nessus_truoc_sau.json").write_text(
+        json.dumps(ket, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    # Dat = doc duoc ca hai ban quet va chi ra duoc thay doi. KHONG lay
+    # "Nessus phat hien ma doc" lam tieu chi: no khong lam viec do.
+    dat = truoc["so_phat_hien"] > 0 and sau["so_phat_hien"] > 0 and bool(ket["moi_xuat_hien"])
+    return {"ma": "UC5", "ten": USE_CASES["UC5"], "dat": dat,
+            "chi_tiet": {"phat_hien_truoc": truoc["so_phat_hien"],
+                         "phat_hien_sau": sau["so_phat_hien"],
+                         "moi_xuat_hien": len(ket["moi_xuat_hien"]),
+                         "bien_mat": len(ket["bien_mat"]),
+                         "cong_moi_mo": ket["cong_moi_mo"],
+                         "lo_hong_moi_co_rui_ro": so_rui_ro},
+            "bang_chung": [duong_dan]}
+
+
+def run_uc6(ctx) -> dict:
+    """Tong hop 4 bao cao roi sinh khuyen nghi khac phuc."""
+    ev = ctx.ev
+    ev.log("\n[UC6] " + USE_CASES["UC6"])
+    from legacy_bridge import nessus_diff, remediation
+
+    nessus = nessus_diff()
+    tong_hop = {
+        "sandbox_cape": {"nguon": ctx.cape_kind,
+                         "so_task": len(ctx.cape_state.get("tasks", {}))},
+        "threat_intel": {"misp_da_hoi": len(ctx.misp_seen),
+                         "virustotal_da_hoi": len(ctx.vt_seen),
+                         "so_lan_trung": sum(1 for q in ctx.misp_seen + ctx.vt_seen
+                                             if q["trung"])},
+        "nessus_truoc": nessus["baseline"],
+        "nessus_sau": nessus["sau_nhiem"],
+        "nessus_thay_doi": {"moi": len(nessus["moi_xuat_hien"]),
+                            "mat": len(nessus["bien_mat"]),
+                            "cong_moi_mo": nessus["cong_moi_mo"]},
+    }
+    ev.log(f"  gom duoc {len(tong_hop)} nguon: sandbox, threat intel, Nessus truoc, Nessus sau")
+
+    # Goi mo hinh la goi mot dich vu BEN NGOAI va gui du lieu ra khoi may,
+    # nen phai co dong y ro rang - khong chi vi moi truong tinh co co san
+    # GITHUB_TOKEN (vi du token dung de day code) ma tu dong goi.
+    cho_phep = os.environ.get("AMP_UC6_CALL_MODEL", "0").strip() in ("1", "true", "yes")
+    token = os.environ.get("GITHUB_TOKEN", "").strip() or None
+    if not cho_phep:
+        if token:
+            ev.log("  co GITHUB_TOKEN nhung KHONG goi mo hinh: chua bat "
+                   "AMP_UC6_CALL_MODEL=1 (goi la gui du lieu ra ngoai may)")
+        token = None
+    ket = remediation(tong_hop, token=token)
+    ev.log(f"  nguon bao cao: {ket['nguon']}")
+    ev.log(f"  co goi mo hinh that khong: {ket['da_goi_mo_hinh']}")
+    if not ket["da_goi_mo_hinh"]:
+        ev.log(f"    ly do: {ket.get('ly_do')}")
+        ev.log("    -> ghi ro day la ban MAU, khong trinh bay nhu vua sinh ra")
+    for khoa, so in (ket.get("so_muc") or {}).items():
+        ev.log(f"    {khoa:<28} {so} muc")
+
+    duong_dan = ctx.ev.root / "UC6_khac_phuc.json"
+    duong_dan.write_text(json.dumps(
+        {"dau_vao_tong_hop": tong_hop,
+         "nguon": ket["nguon"], "da_goi_mo_hinh": ket["da_goi_mo_hinh"],
+         "ly_do": ket.get("ly_do"), "so_muc": ket.get("so_muc"),
+         "bao_cao": ket["bao_cao"]}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    # "Dat" phai do BUOC TONG HOP - phan viec that cua lan chay nay - chu
+    # khong phai chi vi nap duoc mot file mau co san. Neu khong thi xoa het
+    # du lieu Nessus di UC6 van bao dat, va no khong chung minh dieu gi.
+    du_nguon = (tong_hop["nessus_truoc"]["so_phat_hien"] > 0
+                and tong_hop["nessus_sau"]["so_phat_hien"] > 0
+                and tong_hop["threat_intel"]["misp_da_hoi"] > 0
+                and tong_hop["threat_intel"]["virustotal_da_hoi"] > 0)
+    dat = du_nguon and bool(ket.get("so_muc"))
+    if not du_nguon:
+        ev.log("  THIEU NGUON: chua gom du 4 bao cao, khong the goi la dat")
+    return {"ma": "UC6", "ten": USE_CASES["UC6"], "dat": dat,
+            "chi_tiet": {"nguon_bao_cao": ket["nguon"],
+                         "da_goi_mo_hinh": ket["da_goi_mo_hinh"],
+                         "du_4_nguon": du_nguon,
+                         "ly_do": ket.get("ly_do"), "so_muc": ket.get("so_muc")},
+            "bang_chung": [goi_duong_dan(duong_dan)]}
+
+
+RUNNERS = {"UC1": run_uc1, "UC2a": run_uc2a, "UC2b": run_uc2b, "UC2c": run_uc2c,
+           "UC4a": run_uc4a, "UC4b": run_uc4b, "UC5": run_uc5, "UC6": run_uc6,
+           "UC11": run_uc11}
 
 
 class Context:
@@ -448,6 +678,13 @@ def main() -> int:
     files["/locked-known-bad.zip"] = (locked_known, "application/octet-stream")
     files["/uc11-mau-goc.exe"] = (uc11_goc, "application/octet-stream")
     files["/uc11-doi-hash.exe"] = (uc11_bien, "application/octet-stream")
+
+    # UC2c: mau CHI dang ky ben MISP, co tinh KHONG co tren VirusTotal, va
+    # co tinh khong mang dau hieu nao cho sandbox doc duoc. Chan duoc no thi
+    # chac chan la nho MISP, khong the nho nguon khac.
+    misp_bytes = b"MZ" + b"\x00" * 48 + b"mau chi nam trong MISP cua phong lab"
+    misp_sha = hashlib.sha256(misp_bytes).hexdigest()
+    files["/misp-only.exe"] = (misp_bytes, "application/octet-stream")
     origin, origin_port = origin_server(files)
     base = f"http://127.0.0.1:{origin_port}"
 
@@ -455,6 +692,8 @@ def main() -> int:
     # dung nhu mot mau chua ai gui len threat intel bao gio.
     vt_seen: list[dict] = []
     vt_server, vt_port = virustotal_stub({known_bad_sha, uc11_sha_goc}, vt_seen)
+    misp_seen: list[dict] = []
+    misp_server, misp_port = misp_stub({misp_sha}, misp_seen)
     cape_state: dict = {}
     if args.cape_url:
         cape_url, cape_server, cape_kind = args.cape_url, None, "THAT"
@@ -470,6 +709,9 @@ def main() -> int:
            "AMP_MODEL_DIR": str(REPO / "models"),
            "AMP_VT_API_KEY": "khoa-gia-lap-cho-demo",
            "AMP_VT_URL": f"http://127.0.0.1:{vt_port}/files/{{sha256}}",
+           "AMP_MISP_URL": f"http://127.0.0.1:{misp_port}",
+           "AMP_MISP_KEY": "khoa-gia-lap-cho-demo",
+           "AMP_MISP_VERIFY_CERT": "0",
            "AMP_QUARANTINE_DIR": str(tmp / "q"), "AMP_EXTRACT_DIR": str(tmp / "x"),
            "AMP_DEFAULT_PASSWORDS": "infected", "AMP_PROXY_UNLOCK_HOST": "amp.local",
            "AMP_MAX_NESTED_DEPTH": "3", "AMP_ON_SCAN_ERROR": "warn"}
@@ -485,12 +727,15 @@ def main() -> int:
                    "https": f"http://127.0.0.1:{proxy_port}"}
     ctx.cape_state, ctx.cape_kind = cape_state, cape_kind
     ctx.vt_seen = vt_seen
+    ctx.misp_seen, ctx.misp_sha = misp_seen, misp_sha
     ctx.uc11_sha_goc, ctx.uc11_sha_bien = uc11_sha_goc, uc11_sha_bien
 
     environment = {
         "proxy_mitm": "THAT (tien trinh mitmdump)",
         "pipeline": "THAT (src/amp/pipeline.py)",
         "giai_nen_archive": "THAT (pyzipper / py7zr)",
+        "threat_intel_misp": "gia lap (noi dung REST API cua MISP, client van la "
+                             "pymisp that, ma goi van la src/amp/intel/misp.py that)",
         "threat_intel": "gia lap (noi dung REST API v3 cua VirusTotal, "
                         "ma goi van la src/amp/intel/virustotal.py that)",
         "sandbox_cape": f"{cape_kind}" + ("" if cape_server is None else
@@ -528,7 +773,7 @@ def main() -> int:
         ev.log(f"\n  {passed}/{len(ev.cases)} use case dat")
         summary = ev.finish(environment)
         shutil.copy(tmp / "mitm.log", args.out / "mitmproxy.log")
-        ev.log(f"  Bang chung: {args.out.relative_to(REPO)}/")
+        ev.log(f"  Bang chung: {goi_duong_dan(args.out)}/")
         print(f"\n  Bang chung day du: {summary.parent}")
         return 0 if passed == len(ev.cases) else 1
     finally:
@@ -537,6 +782,7 @@ def main() -> int:
         log_file.close()
         origin.shutdown()
         vt_server.shutdown()
+        misp_server.shutdown()
         if cape_server is not None:
             cape_server.shutdown()
         shutil.rmtree(tmp, ignore_errors=True)

@@ -59,7 +59,7 @@ make benchmark
 make usecases
 ```
 
-**Màn hình hiện:** phần đầu in ra môi trường — thành phần nào thật, nào giả lập. Rồi 5 use case
+**Màn hình hiện:** phần đầu in ra môi trường — thành phần nào thật, nào giả lập. Rồi 9 use case
 chạy lần lượt.
 
 **Nói khi phần môi trường hiện ra:**

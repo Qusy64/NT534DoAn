@@ -83,8 +83,14 @@ tc4-fetch:                 ## Testcase 4: tai 150 bao cao CAPEv2 that (~2.4 GB)
 tc4:                       ## Testcase 4: luat cu vs luat moi vs ML tren bao cao CAPEv2 that
 	$(PY) scripts/eval_cape_reports.py
 
-usecases:                  ## Chay 5 use case bao ve, thu bang chung vao demo_evidence/
+usecases:                  ## Chay 9 use case, thu bang chung vao demo_evidence/
 	$(PY) scripts/demo_usecases.py
+
+verify-usecases:           ## Kiem NGUOC: pha tung tinh nang, use case phai HONG
+	$(PY) scripts/verify_usecases.py
+
+nessus-diff:               ## UC5: doi chieu hai ban quet Nessus truoc/sau khi nhiem
+	$(PY) scripts/legacy_bridge.py
 
 usecases-cape:             ## Nhu tren nhung dung CAPE THAT (CAPE_URL=http://...)
 	$(PY) scripts/demo_usecases.py --cape-url $(CAPE_URL)

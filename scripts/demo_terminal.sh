@@ -52,7 +52,7 @@ if has benchmark; then
 fi
 
 if has usecases; then
-  scene "Canh 2 - Nam use case bao ve" "Proxy THAT, pipeline THAT, tu thu bang chung"
+  scene "Canh 2 - Chin use case" "MITMProxy, MISP, VirusTotal, CAPEv2, Nessus, khac phuc"
   run python3 scripts/demo_usecases.py --pause "$PAUSE"
 fi
 

@@ -40,11 +40,13 @@ ENTRY = SRC / "amp" / "proxy" / "mitm_entry.py"
 def _tim_mitmdump() -> str:
     """shutil.which chi doc PATH; venv chua "activate" thi bin cua no khong
     nam trong PATH, nen phai tim them canh trinh thong dich dang chay."""
-    found = shutil.which("mitmdump")
-    if found:
-        return found
+    # Uu tien ban nam CANH trinh thong dich dang chay, roi moi den PATH.
+    # Lenh tren PATH co the thuoc mot moi truong khac va thieu dung nhung goi
+    # ma addon can (vi du pymisp): khi do MISP im lang tu tat, rat kho thay.
     canh_python = Path(sys.executable).parent / "mitmdump"
-    return str(canh_python) if canh_python.exists() else "mitmdump"
+    if canh_python.exists():
+        return str(canh_python)
+    return shutil.which("mitmdump") or "mitmdump"
 
 
 MITMDUMP = _tim_mitmdump()

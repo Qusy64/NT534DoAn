@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Ghi lai man hinh terminal khi chay 5 use case, xuat ra GIF va MP4.
+# Ghi lai man hinh terminal khi chay bo use case, xuat ra GIF va MP4.
 #
 #     bash scripts/record_demo.sh            # ban gia lap, chay duoc ngay
 #     CAPE_URL=http://127.0.0.1:18000 bash scripts/record_demo.sh   # CAPE that
@@ -9,7 +9,7 @@
 #
 # Mac dinh quay TOAN BO kich ban terminal (kiem thu, benchmark, use case,
 # bang chung, testcase 4, testcase 5, dong gop cua ML). Muon quay ngan gon
-# chi 5 use case nhu truoc:
+# chi rieng cac use case:
 #
 #     SCENES=usecases bash scripts/record_demo.sh
 #

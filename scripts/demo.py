@@ -59,11 +59,13 @@ def find_mitmdump() -> str:
     phai tim them canh chinh trinh thong dich dang chay. Thieu buoc nay thi
     toan bo nhom e2e bao FileNotFoundError tren may chi cai trong venv.
     """
-    found = shutil.which("mitmdump")
-    if found:
-        return found
+    # Uu tien ban nam CANH trinh thong dich dang chay, roi moi den PATH.
+    # Lenh tren PATH co the thuoc mot moi truong khac va thieu dung nhung goi
+    # ma addon can (vi du pymisp): khi do MISP im lang tu tat, rat kho thay.
     canh_python = Path(sys.executable).parent / "mitmdump"
-    return str(canh_python) if canh_python.exists() else "mitmdump"
+    if canh_python.exists():
+        return str(canh_python)
+    return shutil.which("mitmdump") or "mitmdump"
 
 
 def free_port() -> int:
