@@ -86,6 +86,12 @@ usecases:                  ## Chay 5 use case bao ve, thu bang chung vao demo_ev
 usecases-cape:             ## Nhu tren nhung dung CAPE THAT (CAPE_URL=http://...)
 	$(PY) scripts/demo_usecases.py --cape-url $(CAPE_URL)
 
+deploy:                    ## Day toan bo AMP sang may CAPE va cai o do
+	bash scripts/push_to_cape.sh $(TARGET)
+
+deploy-ml:                 ## Nhu tren nhung kem tang Machine Learning
+	AMP_WITH_ML=1 bash scripts/push_to_cape.sh $(TARGET)
+
 video-terminal:            ## Quay phan TERMINAL thanh MP4/GIF (can asciinema, agg)
 	bash scripts/record_demo.sh
 
