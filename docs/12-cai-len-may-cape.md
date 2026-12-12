@@ -76,6 +76,59 @@ scp cape@100.104.117.21:/opt/amp/data/mitm/mitmproxy-ca-cert.pem .
 
 Chỉ demo HTTP thì bỏ qua bước này.
 
+## Chủ máy CAPE tự quay video
+
+Sau khi cài gateway, cài thêm bộ công cụ quay (**không dùng apt**):
+
+```bash
+sudo bash /opt/amp/scripts/setup_demo_tools.sh
+```
+
+Nó cài: pytest, asciinema, Playwright + Chromium (qua pip), ffmpeg và agg (bản
+nhị phân tĩnh). Chạy lại nhiều lần không sao — cái gì đã có thì bỏ qua.
+
+Rồi quay:
+
+```bash
+cd /opt/amp
+make video-terminal     # phần terminal: kiểm thử, use case, số liệu
+PLAYWRIGHT_BROWSERS_PATH=/opt/amp/data/browsers make video-browser
+bash scripts/make_full_video.sh          # ghép thành day-du.mp4
+```
+
+Kết quả nằm trong `/opt/amp/demo_video/`. Lấy về máy mình:
+
+```bash
+scp -r cape@100.104.117.21:/opt/amp/demo_video .
+```
+
+### Dữ liệu cần có trước khi quay
+
+| Cảnh | Cần | Lấy bằng |
+|---|---|---|
+| `test`, `usecases`, `evidence` | không cần gì | chạy được ngay |
+| `tc5`, `veto` | `data/reports/` (3 MB) | báo cáo CAPE của chính phòng lab |
+| `tc4` | `data/external/` (2,4 GB) | `make tc4-fetch` — máy CAPE tự tải |
+
+Thiếu dữ liệu nào thì bỏ cảnh đó đi, đừng để nó báo lỗi giữa video:
+
+```bash
+SCENES="test benchmark usecases evidence tc5 veto ml" make video-terminal
+```
+
+### Những thứ máy CAPE thiếu mà đã xử lý
+
+| Thiếu | Cách giải quyết, **không đụng apt** |
+|---|---|
+| `python3.10-venv` | `venv --without-pip` rồi nạp pip từ `get-pip.py` |
+| `p7zip` (lệnh `7z`) | dùng `py7zr` / `pyzipper` — vốn đã là dependency bắt buộc |
+| `ffmpeg`, `agg` | tải bản nhị phân tĩnh |
+| `huggingface_hub` | `pip install huggingface_hub` (chỉ cần cho `tc4-fetch`) |
+
+Lệnh trong venv (`mitmdump`, `asciinema`) **không nằm trên PATH** nếu chưa
+"activate". Mã nguồn đã tự tìm chúng cạnh trình thông dịch đang chạy, và
+`Makefile` tự chọn `.venv/bin/python` khi có — nên không cần activate.
+
 ## Khi hỏng
 
 ```bash

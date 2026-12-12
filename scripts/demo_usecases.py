@@ -41,8 +41,8 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 # Dung lai ha tang gia lap cua demo.py thay vi viet lai.
 from demo import (  # noqa: E402
-    MALWARE, PASSWORD, build_assets, cape_stub, free_port, origin_server, serve,
-    wait_port,
+    MALWARE, PASSWORD, build_assets, cape_stub, find_mitmdump, free_port,
+    origin_server, serve, wait_port,
 )
 
 USE_CASES = {
@@ -401,7 +401,8 @@ def main() -> int:
 
     import requests
 
-    if not shutil.which("mitmdump"):
+    mitmdump = find_mitmdump()
+    if not Path(mitmdump).is_file() and not shutil.which("mitmdump"):
         print("Thieu mitmdump. Chay: make install", file=sys.stderr)
         return 1
 
@@ -474,7 +475,7 @@ def main() -> int:
            "AMP_MAX_NESTED_DEPTH": "3", "AMP_ON_SCAN_ERROR": "warn"}
     log_file = (tmp / "mitm.log").open("w")
     proxy = subprocess.Popen(
-        [shutil.which("mitmdump"), "-s", str(REPO / "src/amp/proxy/mitm_entry.py"),
+        [mitmdump, "-s", str(REPO / "src/amp/proxy/mitm_entry.py"),
          "--listen-port", str(proxy_port), "--set", "flow_detail=1"],
         env=env, stdout=log_file, stderr=subprocess.STDOUT)
 

@@ -1,5 +1,8 @@
 # AMP Gateway - NT534 Nhom 10
-PY ?= python3
+# Tu dung Python trong .venv neu co, de khong phai "activate" truoc moi lenh.
+# Tren may CAPE, python3 he thong KHONG co mitmproxy - chi venv moi co.
+PY ?= $(shell [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3)
+MITM ?= $(shell [ -x .venv/bin/mitmdump ] && echo .venv/bin/mitmdump || echo mitmdump)
 SRC := src
 PORT ?= 8080
 
@@ -131,10 +134,10 @@ cape-doctor:               ## Chan doan khi khong ket noi duoc toi CAPEv2
 	./scripts/setup_capev2.sh doctor
 
 run:                       ## Chay proxy - che do RULE (ML tat)
-	AMP_ML_ENABLED=0 mitmdump -s $(SRC)/amp/proxy/mitm_entry.py --listen-port $(PORT)
+	AMP_ML_ENABLED=0 $(MITM) -s $(SRC)/amp/proxy/mitm_entry.py --listen-port $(PORT)
 
 run-ml:                    ## Chay proxy - che do ML
-	AMP_ML_ENABLED=1 mitmdump -s $(SRC)/amp/proxy/mitm_entry.py --listen-port $(PORT)
+	AMP_ML_ENABLED=1 $(MITM) -s $(SRC)/amp/proxy/mitm_entry.py --listen-port $(PORT)
 
 info:                      ## Xem cau hinh hien tai
 	$(PY) -m amp.cli info

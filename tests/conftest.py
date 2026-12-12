@@ -16,6 +16,43 @@ def _run(cmd: list[str]) -> None:
     subprocess.run(cmd, check=True, capture_output=True)
 
 
+# py7zr va pyzipper deu la dependency BAT BUOC (requirements.txt), nen tao file
+# nen bang chung thay vi goi binary "7z". Binary do khong co san o moi may -
+# vi du may CAPE khong cai duoc p7zip qua apt - va khi thieu no thi 48 bai test
+# bao loi FileNotFound, trong khi ban than tinh nang van chay tot.
+def _make_7z(path: Path, source: Path, password: str | None = None,
+             header_encryption: bool = False) -> None:
+    try:
+        import py7zr
+
+        kw = {"password": password} if password else {}
+        if header_encryption:
+            kw["header_encryption"] = True
+        with py7zr.SevenZipFile(path, "w", **kw) as archive:
+            archive.write(source, source.name)
+    except Exception:                               # du phong: dung binary 7z
+        cmd = ["7z", "a"]
+        if header_encryption:
+            cmd.append("-mhe=on")
+        if password:
+            cmd.append(f"-p{password}")
+        _run(cmd + [str(path), str(source)])
+
+
+def _make_aes_zip(path: Path, source: Path, password: str) -> None:
+    """ZIP ma hoa WinZip AES-256 - stdlib zipfile KHONG giai nen duoc."""
+    try:
+        import pyzipper
+
+        with pyzipper.AESZipFile(path, "w", compression=pyzipper.ZIP_DEFLATED,
+                                 encryption=pyzipper.WZ_AES) as archive:
+            archive.setpassword(password.encode())
+            archive.writestr(source.name, source.read_bytes())
+    except Exception:
+        _run(["7z", "a", "-tzip", "-mem=AES256", f"-p{password}",
+              str(path), str(source)])
+
+
 @pytest.fixture(scope="session")
 def payload_bytes() -> bytes:
     return PAYLOAD
@@ -51,7 +88,7 @@ def aes_zip(tmp_path_factory: pytest.TempPathFactory) -> Path:
     work = tmp_path_factory.mktemp("aes")
     (work / "payload.exe").write_bytes(PAYLOAD)
     path = work / "aes.zip"
-    _run(["7z", "a", "-tzip", "-mem=AES256", f"-p{SECRET}", str(path), str(work / "payload.exe")])
+    _make_aes_zip(path, work / "payload.exe", SECRET)
     return path
 
 
@@ -60,7 +97,7 @@ def encrypted_7z(tmp_path_factory: pytest.TempPathFactory) -> Path:
     work = tmp_path_factory.mktemp("sz")
     (work / "payload.exe").write_bytes(PAYLOAD)
     path = work / "secret.7z"
-    _run(["7z", "a", f"-p{SECRET}", str(path), str(work / "payload.exe")])
+    _make_7z(path, work / "payload.exe", password=SECRET)
     return path
 
 
@@ -70,7 +107,7 @@ def header_encrypted_7z(tmp_path_factory: pytest.TempPathFactory) -> Path:
     work = tmp_path_factory.mktemp("szh")
     (work / "payload.exe").write_bytes(PAYLOAD)
     path = work / "secret_mhe.7z"
-    _run(["7z", "a", "-mhe=on", f"-p{SECRET}", str(path), str(work / "payload.exe")])
+    _make_7z(path, work / "payload.exe", password=SECRET, header_encryption=True)
     return path
 
 
@@ -79,7 +116,7 @@ def plain_7z(tmp_path_factory: pytest.TempPathFactory) -> Path:
     work = tmp_path_factory.mktemp("sz2")
     (work / "payload.exe").write_bytes(PAYLOAD)
     path = work / "plain.7z"
-    _run(["7z", "a", str(path), str(work / "payload.exe")])
+    _make_7z(path, work / "payload.exe")
     return path
 
 

@@ -11,6 +11,10 @@
 set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# Cho script thay cac lenh cai trong venv (asciinema, mitmdump, pytest...).
+# Khong co dong nay thi tren may chi cai trong venv, "command -v asciinema"
+# tra ve rong va script bao "Thieu asciinema" du no da duoc cai.
+[[ -d "$REPO/.venv/bin" ]] && PATH="$REPO/.venv/bin:$PATH" && export PATH
 cd "$REPO"
 PAUSE="${PAUSE:-4}"
 SCENES="${SCENES:-test benchmark usecases evidence tc4 tc5 veto ml}"

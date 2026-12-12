@@ -48,6 +48,7 @@ from demo import (  # noqa: E402
     PASSWORD,
     build_assets,
     cape_stub,
+    find_mitmdump,
     free_port,
     origin_server,
     wait_port,
@@ -360,8 +361,16 @@ def _api_total(report) -> int:
 
 
 def audit_screens(screens: Path) -> list[dict]:
-    """Tu soi lai anh da chup: co anh trang khong, co anh trung nhau khong."""
-    from PIL import Image, ImageStat
+    """Tu soi lai anh da chup: co anh trang khong, co anh trung nhau khong.
+
+    Thieu Pillow thi BAO ra chu khong lam hong ca ban quay: luc nay video va
+    anh deu da ghi xong roi, chet o buoc soi lai la vut di mot ban quay tot.
+    """
+    try:
+        from PIL import Image, ImageStat
+    except ImportError:
+        return [{"kiem_tra": "soi lai anh da chup", "dat": False,
+                 "chi_tiet": "thieu Pillow - chay: pip install -r requirements-dev.txt"}]
 
     found: list[dict] = []
     blanks: list[str] = []
@@ -397,7 +406,8 @@ def main() -> int:
 
     from playwright.sync_api import sync_playwright
 
-    if not shutil.which("mitmdump"):
+    MITMDUMP = find_mitmdump()
+    if not Path(MITMDUMP).is_file() and not shutil.which("mitmdump"):
         print("Thieu mitmdump. Chay: make install", file=sys.stderr)
         return 1
 
@@ -440,7 +450,7 @@ def main() -> int:
            "AMP_ON_SCAN_ERROR": "warn"}
     log_file = (tmp / "mitm.log").open("w")
     proxy = subprocess.Popen(
-        [shutil.which("mitmdump"), "-s", str(REPO / "src/amp/proxy/mitm_entry.py"),
+        [MITMDUMP, "-s", str(REPO / "src/amp/proxy/mitm_entry.py"),
          "--listen-host", "127.0.0.1", "--listen-port", str(proxy_port),
          "--set", f"confdir={tmp}/mc"],
         env=env, stdout=log_file, stderr=subprocess.STDOUT, cwd=str(REPO),

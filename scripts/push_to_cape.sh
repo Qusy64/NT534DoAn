@@ -83,8 +83,8 @@ step "Kiem tu xa"
 CONG="${AMP_PORT:-8080}"
 # Kiem NGAY TREN may CAPE chu khong tu day: neu dang di qua relay thi relay
 # khong chuyen tiep cong 8080, kiem tu xa se bao nham la hong.
-if "${SSH[@]}" "$TARGET" "systemctl is-active --quiet amp-gateway && ss -lnt | grep -q ':$CONG '" 2>/dev/null; then
-  NGHE=$("${SSH[@]}" "$TARGET" "ss -lnt | awk '/:$CONG /{print \$4}' | head -1" 2>/dev/null)
+NGHE=$("${SSH[@]}" "$TARGET" "ss -lnt 2>/dev/null | awk '/:$CONG /{print \$4}' | head -1" 2>/dev/null || true)
+if "${SSH[@]}" "$TARGET" "systemctl is-active --quiet amp-gateway" 2>/dev/null && [[ -n "$NGHE" ]]; then
   ok "gateway dang nghe tai $NGHE"
   printf '\n  Tren may ban: dat proxy HTTP va HTTPS = %s\n' "${NGHE:-$HOST:$CONG}"
   printf '  Khong can cai gi khac.\n\n'

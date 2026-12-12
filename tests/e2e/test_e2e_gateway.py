@@ -37,7 +37,17 @@ from tests.e2e.servers import (  # noqa: E402
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "src"
 ENTRY = SRC / "amp" / "proxy" / "mitm_entry.py"
-MITMDUMP = shutil.which("mitmdump") or "mitmdump"
+def _tim_mitmdump() -> str:
+    """shutil.which chi doc PATH; venv chua "activate" thi bin cua no khong
+    nam trong PATH, nen phai tim them canh trinh thong dich dang chay."""
+    found = shutil.which("mitmdump")
+    if found:
+        return found
+    canh_python = Path(sys.executable).parent / "mitmdump"
+    return str(canh_python) if canh_python.exists() else "mitmdump"
+
+
+MITMDUMP = _tim_mitmdump()
 
 CLEAN_BYTES = b"Day la mot file tai lieu hoan toan binh thuong.\n" * 20
 MALWARE_BYTES = b"MZ\x90\x00" + MALWARE_MARKER + b"\x00payload" * 50

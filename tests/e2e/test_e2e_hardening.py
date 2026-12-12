@@ -63,10 +63,17 @@ def encrypted_7z(tmp: Path, data: bytes, password: str) -> bytes:
     (work / "payload.exe").write_bytes(data)
     archive = work / "locked.7z"
     archive.unlink(missing_ok=True)
-    subprocess.run(
-        ["7z", "a", f"-p{password}", str(archive), str(work / "payload.exe")],
-        check=True, capture_output=True,
-    )
+    try:
+        # py7zr la dependency bat buoc; binary "7z" thi khong co o moi may.
+        import py7zr
+
+        with py7zr.SevenZipFile(archive, "w", password=password) as sz:
+            sz.write(work / "payload.exe", "payload.exe")
+    except Exception:
+        subprocess.run(
+            ["7z", "a", f"-p{password}", str(archive), str(work / "payload.exe")],
+            check=True, capture_output=True,
+        )
     return archive.read_bytes()
 
 

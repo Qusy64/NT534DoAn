@@ -51,6 +51,21 @@ def say(msg: str, kind: str = "") -> None:
     print(f"{C.get(kind,'')}{msg}{C['0']}")
 
 
+def find_mitmdump() -> str:
+    """Tim lenh ``mitmdump``.
+
+    ``shutil.which`` chi doc PATH. Khi chay bang ``venv/bin/python -m pytest``
+    (khong "activate" venv) thi thu muc bin cua venv KHONG nam trong PATH, nen
+    phai tim them canh chinh trinh thong dich dang chay. Thieu buoc nay thi
+    toan bo nhom e2e bao FileNotFoundError tren may chi cai trong venv.
+    """
+    found = shutil.which("mitmdump")
+    if found:
+        return found
+    canh_python = Path(sys.executable).parent / "mitmdump"
+    return str(canh_python) if canh_python.exists() else "mitmdump"
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -157,8 +172,15 @@ def build_assets(tmp: Path) -> dict[str, bytes]:
         z.writestr("../../etc/pwned", "owned")
     work = tmp/"sz"; work.mkdir(exist_ok=True); (work/"payload.exe").write_bytes(MALWARE)
     sz = work/"locked.7z"; sz.unlink(missing_ok=True)
-    subprocess.run(["7z","a",f"-p{PASSWORD}",str(sz),str(work/"payload.exe")],
-                   check=True, capture_output=True)
+    try:
+        # py7zr da la dependency bat buoc (requirements.txt) nen dung no thay vi
+        # goi binary "7z" - may CAPE khong cai duoc p7zip qua apt.
+        import py7zr
+        with py7zr.SevenZipFile(sz, "w", password=PASSWORD) as archive:
+            archive.write(work/"payload.exe", "payload.exe")
+    except Exception:
+        subprocess.run(["7z", "a", f"-p{PASSWORD}", str(sz), str(work/"payload.exe")],
+                       check=True, capture_output=True)
     return {
         "clean.pdf": CLEAN_PDF,
         "malware.exe": MALWARE,
@@ -265,7 +287,7 @@ def run(args) -> int:
            "AMP_ML_BLOCK_THRESHOLD": "0.80", "AMP_ML_WARN_THRESHOLD": "0.45"}
     log = (tmp/"mitm.log").open("w")
     proxy = subprocess.Popen(
-        [shutil.which("mitmdump"), "-s", str(REPO/"src/amp/proxy/mitm_entry.py"),
+        [find_mitmdump(), "-s", str(REPO/"src/amp/proxy/mitm_entry.py"),
          "--listen-host", "127.0.0.1", "--listen-port", str(pport),
          "--set", f"confdir={tmp}/mc"],
         env=env, stdout=log, stderr=subprocess.STDOUT, cwd=str(REPO), start_new_session=True)

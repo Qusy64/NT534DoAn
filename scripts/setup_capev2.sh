@@ -183,8 +183,12 @@ cmd_verify() {
   ok "CAPE thay $machines may ao"
 
   head_ "Kiem tra tu phia AMP"
-  if PYTHONPATH=src AMP_CAPE_URL="$url" AMP_CAPE_TOKEN="$token" AMP_SANDBOX_BACKEND=cape \
-     python3 -m amp.cli info 2>/dev/null | grep -q "^Sandbox"; then
+  # Lay ket qua ra bien roi moi doi chieu. Dung "... | grep -q" o day la sai:
+  # grep -q thoat ngay khi khop, ben trai an SIGPIPE, va voi 'set -o pipefail'
+  # thi mot lan KHOP lai bi tinh la THAT BAI.
+  info=$(PYTHONPATH=src AMP_CAPE_URL="$url" AMP_CAPE_TOKEN="$token" \
+         AMP_SANDBOX_BACKEND=cape python3 -m amp.cli info 2>/dev/null || true)
+  if [[ "$info" == *"Sandbox"* ]]; then
     ok "amp.cli doc duoc cau hinh"
   else
     warn "amp.cli chua chay duoc - kiem tra da 'make install' chua"
