@@ -41,7 +41,8 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 # Dung lai ha tang gia lap cua demo.py thay vi viet lai.
 from demo import (  # noqa: E402
-    PASSWORD, build_assets, cape_stub, free_port, origin_server, serve, wait_port,
+    MALWARE, PASSWORD, build_assets, cape_stub, free_port, origin_server, serve,
+    wait_port,
 )
 
 USE_CASES = {
@@ -50,16 +51,20 @@ USE_CASES = {
     "UC2b": "Hash da biet nhung nam trong ZIP co mat khau",
     "UC4a": "Hash chua biet - file le, day sang CAPEv2",
     "UC4b": "Hash chua biet nhung nam trong ZIP co mat khau",
+    "UC11": "Doi mot byte -> hash khac -> threat intel truot, hanh vi co truot khong",
 }
 EVIDENCE = REPO / "demo_evidence"
 
 
 # --------------------------------------------------------------- threat intel
-def virustotal_stub(known_bad: set[str]):
+def virustotal_stub(known_bad: set[str], seen: list[dict] | None = None):
     """VirusTotal gia lap - tra ve dung hinh dang JSON cua API v3 that.
 
     Chi thay DIA CHI (``AMP_VT_URL``), con ma goi API van la
     ``src/amp/intel/virustotal.py`` that, nen duong di du lieu khong doi.
+
+    ``seen`` (neu co) nhan lai tung lan tra cuu. UC11 can no de chung minh
+    threat intel DA duoc hoi va DA truot, khac han voi viec khong hoi lan nao.
     """
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -67,6 +72,8 @@ def virustotal_stub(known_bad: set[str]):
 
         def do_GET(self):                           # noqa: N802
             sha = self.path.rstrip("/").split("/")[-1]
+            if seen is not None:
+                seen.append({"sha256": sha, "trung": sha in known_bad})
             if sha not in known_bad:
                 self.send_error(404)
                 return
@@ -115,13 +122,33 @@ class Evidence:
         return out
 
 
+def _bo_the(doan: str) -> str:
+    """Bo the HTML va doi ky tu thuc the (&gt;, &#9940;) ve chu doc duoc."""
+    import html as html_mod
+    import re
+
+    return html_mod.unescape(re.sub(r"<[^>]+>", "", doan)).strip()
+
+
 def page_title(html: str) -> str:
     import re
 
     found = re.search(r"<h1[^>]*>(.*?)</h1>", html, re.S)
     if not found:
         found = re.search(r"<title[^>]*>(.*?)</title>", html, re.S)
-    return re.sub(r"<[^>]+>", "", found.group(1)).strip() if found else "(khong co tieu de)"
+    return _bo_the(found.group(1)) if found else "(khong co tieu de)"
+
+
+def reason_lines(html: str) -> list[str]:
+    """Lay tung ly do chan ra rieng.
+
+    Phai tim theo cap <li></li>, KHONG cat theo dong: trang chan ghi ca danh
+    sach tren mot dong duy nhat.
+    """
+    import re
+
+    return [t for t in (_bo_the(m) for m in
+                        re.findall(r"<li[^>]*>(.*?)</li>", html, re.S)) if t]
 
 
 def session_of(html: str) -> str | None:
@@ -232,9 +259,8 @@ def run_uc4a(ctx) -> dict:
     ev.log(f"  khong trung threat intel -> day sang CAPEv2 ({ctx.cape_kind})")
     ev.log(f"  ket qua sau {elapsed:.1f}s -> HTTP {resp.status_code}, "
            f"\"{page_title(html)}\"")
-    for line in [ln.strip() for ln in html.splitlines() if "<li>" in ln][:6]:
-        import re
-        ev.log("    - " + re.sub(r"<[^>]+>", "", line).strip())
+    for line in reason_lines(html)[:6]:
+        ev.log("    - " + line)
     path = ev.save_html("UC4a_chan_sau_khi_phan_tich_dong", resp.content)
 
     return {"ma": "UC4a", "ten": USE_CASES["UC4a"], "dat": resp.status_code == 403,
@@ -268,8 +294,93 @@ def run_uc4b(ctx) -> dict:
             "bang_chung": [path]}
 
 
+def run_uc11(ctx) -> dict:
+    """Doi mot byte -> SHA-256 khac -> threat intel truot. Hanh vi co truot khong?
+
+    Day la phep thu PHONG THU NHIEU LOP. Blocklist theo hash vo chi voi mot bit
+    thay doi - dieu nay ai cung biet, khong phai phat hien gi moi. Cau hoi that
+    su dang hoi la: khi lop hash da truot, tang hanh vi (CAPEv2 + ML dong) co
+    con bat duoc khong.
+
+    Hai mau chi khac nhau o phan duoi duoi, nen HANH VI khi chay la nhu nhau.
+    Chi co ma bam la khac.
+    """
+    requests, ev, base, proxies = ctx.requests, ctx.ev, ctx.base, ctx.proxies
+    ev.log("\n[UC11] " + USE_CASES["UC11"])
+    dem_duoc_task = ctx.cape_kind != "THAT"      # chi dem duoc khi dung CAPE gia lap
+
+    # --- Buoc 1: ban goc, hash CO trong threat intel -------------------------
+    truoc = ctx.cape_state.get("tasks", {}).copy()
+    bat_dau = time.time()
+    goc = requests.get(f"{base}/uc11-mau-goc.exe", proxies=proxies, timeout=300)
+    giay_goc = time.time() - bat_dau
+    sandbox_cho_goc = ctx.cape_state.get("tasks", {}) != truoc
+
+    ev.log(f"  buoc 1 - BAN GOC      sha256 {ctx.uc11_sha_goc[:16]}...")
+    ev.log(f"    threat intel TRUNG -> HTTP {goc.status_code} sau {giay_goc:.2f}s"
+           + (f", sandbox duoc dung: {sandbox_cho_goc}" if dem_duoc_task else ""))
+
+    # --- Buoc 2: doi byte -> hash khac -> threat intel truot -----------------
+    truoc = ctx.cape_state.get("tasks", {}).copy()
+    bat_dau = time.time()
+    bien = requests.get(f"{base}/uc11-doi-hash.exe", proxies=proxies, timeout=300)
+    giay_bien = time.time() - bat_dau
+    sandbox_cho_bien = ctx.cape_state.get("tasks", {}) != truoc
+    ly_do = reason_lines(bien.text)
+
+    tra_cuu = [q for q in ctx.vt_seen if q["sha256"] == ctx.uc11_sha_bien]
+    intel_truot = bool(tra_cuu) and not any(q["trung"] for q in tra_cuu)
+
+    ev.log(f"  buoc 2 - DOI MOT BYTE sha256 {ctx.uc11_sha_bien[:16]}...")
+    ev.log(f"    threat intel da duoc hoi: {bool(tra_cuu)}, va TRUOT: {intel_truot}")
+    if dem_duoc_task:
+        ev.log(f"    -> phai cho no trong sandbox, task moi duoc tao: {sandbox_cho_bien}")
+    ev.log(f"    ket qua sau {giay_bien:.1f}s -> HTTP {bien.status_code}, "
+           f"\"{page_title(bien.text)}\"")
+    for dong in ly_do[:7]:
+        ev.log("      - " + dong)
+
+    ml_tinh = [d for d in ly_do if d.startswith("ML tinh")]
+    ml_dong = [d for d in ly_do if d.startswith("ML dong")]
+    tang = bien.headers.get("X-AMP-Stage", "(khong ro)")
+
+    ev.log(f"    the ML_STATIC : {ml_tinh[0] if ml_tinh else 'khong co diem'}")
+    ev.log(f"    the ML_DYNAMIC: {ml_dong[0] if ml_dong else 'khong co diem'}")
+    ev.log(f"    TANG RA QUYET DINH: {tang}")
+    if tang not in ("ml_static", "ml_dynamic", "fusion"):
+        ev.log(f"      -> ghi dung su that: khong phai ML chan, ma la tang '{tang}'")
+
+    if ctx.cape_kind == "THAT":
+        ev.log(f"    CHENH LECH: ban goc chan sau {giay_goc:.2f}s nho hash, ban doi "
+               f"byte mat {giay_bien:.1f}s vi phai cho no that trong may ao")
+    else:
+        ev.log(f"    ({giay_goc:.2f}s vs {giay_bien:.2f}s - sandbox gia lap tra ngay, "
+               f"nen o day KHONG do duoc gia phai tra cho viec cho no that)")
+
+    duong_dan = ev.save_html("UC11_doi_hash_van_bi_chan", bien.content)
+    dat = (goc.status_code == 403 and bien.status_code == 403 and intel_truot
+           and (sandbox_cho_bien or not dem_duoc_task))
+
+    return {"ma": "UC11", "ten": USE_CASES["UC11"], "dat": dat,
+            "chi_tiet": {
+                "ban_goc": {"sha256": ctx.uc11_sha_goc, "http": goc.status_code,
+                            "giay": round(giay_goc, 2),
+                            "sandbox_duoc_dung": sandbox_cho_goc if dem_duoc_task else None},
+                "ban_doi_byte": {"sha256": ctx.uc11_sha_bien, "http": bien.status_code,
+                                 "giay": round(giay_bien, 2),
+                                 "threat_intel_da_hoi": bool(tra_cuu),
+                                 "threat_intel_truot": intel_truot,
+                                 "sandbox_duoc_dung": sandbox_cho_bien if dem_duoc_task else None},
+                "ly_do_chan": ly_do,
+                "tang_ra_quyet_dinh": tang,
+                "the_ml_tinh": ml_tinh or None,
+                "the_ml_dong": ml_dong or None,
+                "sandbox": ctx.cape_kind},
+            "bang_chung": [duong_dan]}
+
+
 RUNNERS = {"UC1": run_uc1, "UC2a": run_uc2a, "UC2b": run_uc2b,
-           "UC4a": run_uc4a, "UC4b": run_uc4b}
+           "UC4a": run_uc4a, "UC4b": run_uc4b, "UC11": run_uc11}
 
 
 class Context:
@@ -322,13 +433,27 @@ def main() -> int:
     except ImportError:
         locked_known = plain_zip
 
+    # --- UC11: hai mau CHI khac nhau o phan duoi duoi -----------------------
+    # Hanh vi khi chay giong het nhau (cung mang dau hieu ma sandbox doc duoc),
+    # chi SHA-256 la khac. Nho vay UC11 tach bach duoc: lop hash truot vi hash
+    # doi, chu khong phai vi mau hien gio hien lanh hon.
+    uc11_goc = MALWARE + b"\x00UC11-BAN-GOC"
+    uc11_bien = uc11_goc + b"\x00"               # them DUNG mot byte
+    uc11_sha_goc = hashlib.sha256(uc11_goc).hexdigest()
+    uc11_sha_bien = hashlib.sha256(uc11_bien).hexdigest()
+
     files = {f"/{name}": (data, "application/octet-stream") for name, data in assets.items()}
     files["/known-bad.exe"] = (known_bad_bytes, "application/octet-stream")
     files["/locked-known-bad.zip"] = (locked_known, "application/octet-stream")
+    files["/uc11-mau-goc.exe"] = (uc11_goc, "application/octet-stream")
+    files["/uc11-doi-hash.exe"] = (uc11_bien, "application/octet-stream")
     origin, origin_port = origin_server(files)
     base = f"http://127.0.0.1:{origin_port}"
 
-    vt_server, vt_port = virustotal_stub({known_bad_sha})
+    # Chi ban GOC duoc dang ky la "da bi to cao". Ban doi byte thi khong -
+    # dung nhu mot mau chua ai gui len threat intel bao gio.
+    vt_seen: list[dict] = []
+    vt_server, vt_port = virustotal_stub({known_bad_sha, uc11_sha_goc}, vt_seen)
     cape_state: dict = {}
     if args.cape_url:
         cape_url, cape_server, cape_kind = args.cape_url, None, "THAT"
@@ -358,6 +483,8 @@ def main() -> int:
     ctx.proxies = {"http": f"http://127.0.0.1:{proxy_port}",
                    "https": f"http://127.0.0.1:{proxy_port}"}
     ctx.cape_state, ctx.cape_kind = cape_state, cape_kind
+    ctx.vt_seen = vt_seen
+    ctx.uc11_sha_goc, ctx.uc11_sha_bien = uc11_sha_goc, uc11_sha_bien
 
     environment = {
         "proxy_mitm": "THAT (tien trinh mitmdump)",

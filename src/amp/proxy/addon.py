@@ -190,7 +190,7 @@ class AmpAddon:
                 content, filename=filename, url=flow.request.pretty_url
             )
             status, body = 200, pages.warning_page(result, self._download_url(held.session_id))
-            self._respond(flow, status, body)
+            self._respond(flow, status, body, self._verdict_headers(result))
             return
 
         status, body = pages.page_for(
@@ -198,7 +198,7 @@ class AmpAddon:
             action_url=self._unlock_url(),
             continue_url=self._base,
         )
-        self._respond(flow, status, body)
+        self._respond(flow, status, body, self._verdict_headers(result))
 
     def _handle_unlock(self, flow: Any) -> None:
         form = dict(getattr(flow.request, "urlencoded_form", {}) or {})
@@ -215,7 +215,8 @@ class AmpAddon:
             return
         if result.decision is Decision.WARN:
             self._respond(
-                flow, 200, pages.warning_page(result, self._download_url(session_id))
+                flow, 200, pages.warning_page(result, self._download_url(session_id)),
+                self._verdict_headers(result),
             )
             return
         if result.decision is Decision.NEED_PASSWORD:
@@ -265,6 +266,22 @@ class AmpAddon:
                 "X-AMP-Verdict": (result.decision.value if result else "warn"),
             },
         )
+
+    @staticmethod
+    def _verdict_headers(result: AnalysisResult) -> dict:
+        """Noi ro TANG NAO da ra quyet dinh, de ben ngoai doi chieu duoc.
+
+        Nhin vao HTML thi khong the biet threat intel hay sandbox hay ML da
+        chan - ma do dung la thu can phan biet khi do do ben truoc mau da
+        doi ma bam.
+        """
+        headers = {
+            "Content-Type": "text/html; charset=utf-8",
+            "X-AMP-Verdict": result.decision.value,
+        }
+        if result.deciding_stage is not None:
+            headers["X-AMP-Stage"] = result.deciding_stage.value
+        return headers
 
     @staticmethod
     def _respond(flow: Any, status: int, body: bytes, headers: dict | None = None) -> None:

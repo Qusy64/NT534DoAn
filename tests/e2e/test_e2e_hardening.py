@@ -210,6 +210,21 @@ def test_virustotal_hit_blocks_without_touching_the_sandbox(
     )
 
 
+def test_blocked_response_names_the_layer_that_decided(
+    gateway: Gateway, origin
+) -> None:
+    """Trang HTML khong noi duoc TANG NAO da chan - header phai noi.
+
+    Can cho phep do do ben truoc mau doi ma bam: khi threat intel truot, phai
+    chung minh duoc tang nao that su da chan thay no, chu khong doan tu chu
+    nghia trong trang.
+    """
+    response = fetch(gateway, f"{origin.url}/malware.exe")
+    assert response.status_code == 403
+    assert response.headers.get("X-AMP-Verdict") == "block"
+    assert response.headers.get("X-AMP-Stage") == "threat_intel"
+
+
 # ---------------------------------------------------------------- phien het han
 def test_expired_session_cannot_be_unlocked(gateway: Gateway, origin) -> None:
     session = session_id_of(fetch(gateway, f"{origin.url}/locked.7z").text)
