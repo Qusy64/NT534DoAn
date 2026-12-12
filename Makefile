@@ -86,6 +86,9 @@ tc4:                       ## Testcase 4: luat cu vs luat moi vs ML tren bao cao
 usecases:                  ## Chay 9 use case, thu bang chung vao demo_evidence/
 	$(PY) scripts/demo_usecases.py
 
+repeat-usecases:           ## Chay bo use case NHIEU LUOT de do do ON DINH (LUOT=5)
+	bash scripts/repeat_usecases.sh
+
 verify-usecases:           ## Kiem NGUOC: pha tung tinh nang, use case phai HONG
 	$(PY) scripts/verify_usecases.py
 
@@ -100,6 +103,9 @@ deploy:                    ## Day toan bo AMP sang may CAPE va cai o do
 
 deploy-ml:                 ## Nhu tren nhung kem tang Machine Learning
 	AMP_WITH_ML=1 bash scripts/push_to_cape.sh $(TARGET)
+
+check-ready:               ## Kiem may nay co du thu de TU QUAY VIDEO khong
+	bash scripts/check_demo_ready.sh
 
 video-terminal:            ## Quay phan TERMINAL thanh MP4/GIF (can asciinema, agg)
 	bash scripts/record_demo.sh

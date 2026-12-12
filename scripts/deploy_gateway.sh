@@ -62,9 +62,15 @@ fi
 # -------------------------------------------------------------- 2. chep ma
 step "Chep ma nguon vao $APP_DIR"
 mkdir -p "$APP_DIR"
+# Phai loai tru CA thu muc trang thai luc chay. rsync --delete se xoa moi
+# thu khong co ben nguon, va o day no da tung xoa mat:
+#   * data/browsers - 131 MB Chromium, phai tai lai tu dau moi lan trien khai
+#   * data/mitm     - CHUNG CHI CA cua mitmproxy. Mat la sinh CA moi, va moi
+#                     may da cai chung chi cu deu hong HTTPS.
 BO=(--exclude='.git' --exclude='.venv' --exclude='__pycache__'
-    --exclude='data/external' --exclude='data/reports' --exclude='demo_video'
-    --exclude='demo_evidence' --exclude='.env')
+    --exclude='data/external' --exclude='data/reports' --exclude='data/browsers'
+    --exclude='data/mitm' --exclude='data/quarantine' --exclude='data/extracted'
+    --exclude='demo_video' --exclude='demo_evidence' --exclude='.env')
 if command -v rsync >/dev/null; then
   # --delete de lan cai sau khong sot file cu; .env va .venv da bi loai tru.
   rsync -a --delete "${BO[@]}" "$SRC_DIR"/ "$APP_DIR"/

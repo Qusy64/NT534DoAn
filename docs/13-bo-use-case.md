@@ -44,6 +44,40 @@ VirusTotal, vì nó chỉ kiểm "cả hai bản đều bị chặn" mà không 
 **bởi tầng nào**. Giờ nó phải thấy bản gốc dừng ở `threat_intel` và bản đổi byte
 dừng ở tầng khác — đúng sự tương phản mà nó tuyên bố.
 
+## Đo độ ổn định
+
+"Đạt một lần" khác "lần nào cũng đạt". Một use case chập chờn còn tệ hơn một
+use case hỏng: nó làm cả bộ kết quả mất tin cậy mà không ai biết lúc nào thì sai.
+
+```bash
+make repeat-usecases          # 3 lượt
+LUOT=5 make repeat-usecases
+```
+
+Kết quả đã đo:
+
+| Máy | Số lượt | Kết quả |
+|---|---|---|
+| Máy phát triển (Python 3.13) | 3 | cả 9 use case `DDD` |
+| Máy CAPE (Python 3.10) | 5 | cả 9 use case `DDDDD` |
+
+## Kiểm máy có quay được video không
+
+```bash
+make check-ready
+```
+
+Nó kiểm từng thứ: gói Python, `mitmdump`, ffmpeg, asciinema, agg, Pillow,
+Chromium của Playwright, và dữ liệu cho từng cảnh. Thiếu gì nói rõ cái đó và
+cảnh nào phải bỏ. Phép kiểm này đã bắt được hai lỗi thật:
+
+- `deploy_gateway.sh` dùng `rsync --delete` mà không loại trừ `data/`, nên mỗi
+  lần triển khai lại **xoá mất Chromium (131 MB) và chứng chỉ CA của
+  mitmproxy**. Mất CA thì máy nào đã cài chứng chỉ cũ đều hỏng HTTPS — lỗi im
+  lặng, rất khó truy.
+- `playwright` trong `.venv` thiếu bản Chromium riêng, nên `make video-browser`
+  hỏng dù chạy tay bằng python hệ thống thì được.
+
 ## UC5 — nói thẳng kết quả
 
 Hai bản quét đều **243 phát hiện**. Sau khi nhiễm:
