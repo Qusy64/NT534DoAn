@@ -13,6 +13,10 @@ set -euo pipefail
 
 TARGET="${1:-${AMP_TARGET:-cape@100.104.117.21}}"
 HOST="${TARGET#*@}"
+# WSL khong di thang vao tailnet duoc, nen co the phai qua mot relay cuc bo:
+#     AMP_SSH_PORT=18022 bash scripts/push_to_cape.sh cape@127.0.0.1
+SSH_PORT="${AMP_SSH_PORT:-22}"
+SSH=(ssh -p "$SSH_PORT")
 WAIT="${AMP_WAIT:-0}"
 SRC_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REMOTE_DIR="${AMP_REMOTE_DIR:-amp-src}"
@@ -23,12 +27,12 @@ warn() { printf '  %s[canh]%s %s\n' "$Y" "$O" "$1"; }
 die()  { printf '  %s[loi]%s  %s\n' "$R" "$O" "$1"; exit 1; }
 step() { printf '\n%s== %s ==%s\n' "$B" "$1" "$O"; }
 
-mo_cong() { timeout 5 bash -c "echo > /dev/tcp/$HOST/22" 2>/dev/null; }
+mo_cong() { timeout 5 bash -c "echo > /dev/tcp/$HOST/$SSH_PORT" 2>/dev/null; }
 
 # ------------------------------------------------------- 1. may co song khong
-step "Kiem tra may CAPE ($HOST)"
+step "Kiem tra may CAPE ($HOST:$SSH_PORT)"
 if mo_cong; then
-  ok "cong 22 mo"
+  ok "cong $SSH_PORT mo"
 else
   if [[ "$WAIT" -gt 0 ]]; then
     warn "chua vao duoc - cho toi $WAIT giay, nhan Ctrl-C de thoi"
@@ -41,7 +45,7 @@ else
     mo_cong || die "het $WAIT giay van khong vao duoc"
   else
     printf '\n'
-    die "Khong vao duoc $HOST:22.
+    die "Khong vao duoc $HOST:$SSH_PORT.
        Kiem tra TRONG VM cape-ubuntu:
          sudo systemctl start tailscaled && sudo tailscale up
          tailscale status
@@ -64,23 +68,26 @@ ok "goi $(du -h "$GOI" | cut -f1)"
 
 # ----------------------------------------------------------------- 3. chuyen
 step "Chuyen sang $TARGET"
-ssh -o ConnectTimeout=15 "$TARGET" "rm -rf ~/$REMOTE_DIR && mkdir -p ~/$REMOTE_DIR" \
+"${SSH[@]}" -o ConnectTimeout=15 "$TARGET" "rm -rf ~/$REMOTE_DIR && mkdir -p ~/$REMOTE_DIR" \
   || die "khong ssh duoc - da chay ssh-copy-id chua?"
-scp -q "$GOI" "$TARGET:~/$REMOTE_DIR/amp.tar.gz" || die "scp that bai"
-ssh "$TARGET" "tar xzf ~/$REMOTE_DIR/amp.tar.gz -C ~/$REMOTE_DIR && rm ~/$REMOTE_DIR/amp.tar.gz"
+scp -q -P "$SSH_PORT" "$GOI" "$TARGET:$REMOTE_DIR/amp.tar.gz" || die "scp that bai"
+"${SSH[@]}" "$TARGET" "tar xzf ~/$REMOTE_DIR/amp.tar.gz -C ~/$REMOTE_DIR && rm ~/$REMOTE_DIR/amp.tar.gz"
 ok "da giai nen vao ~/$REMOTE_DIR"
 
 # -------------------------------------------------------------------- 4. cai
 step "Cai tren may CAPE"
-ssh -t "$TARGET" "sudo AMP_WITH_ML=${AMP_WITH_ML:-0} bash ~/$REMOTE_DIR/scripts/deploy_gateway.sh"
+"${SSH[@]}" -t "$TARGET" "sudo AMP_WITH_ML=${AMP_WITH_ML:-0} bash ~/$REMOTE_DIR/scripts/deploy_gateway.sh"
 
 # ----------------------------------------------------------------- 5. kiem lai
 step "Kiem tu xa"
 CONG="${AMP_PORT:-8080}"
-if timeout 8 bash -c "echo > /dev/tcp/$HOST/$CONG" 2>/dev/null; then
-  ok "gateway tra loi tai $HOST:$CONG"
-  printf '\n  Tren may ban: dat proxy HTTP va HTTPS = %s cong %s\n' "$HOST" "$CONG"
+# Kiem NGAY TREN may CAPE chu khong tu day: neu dang di qua relay thi relay
+# khong chuyen tiep cong 8080, kiem tu xa se bao nham la hong.
+if "${SSH[@]}" "$TARGET" "systemctl is-active --quiet amp-gateway && ss -lnt | grep -q ':$CONG '" 2>/dev/null; then
+  NGHE=$("${SSH[@]}" "$TARGET" "ss -lnt | awk '/:$CONG /{print \$4}' | head -1" 2>/dev/null)
+  ok "gateway dang nghe tai $NGHE"
+  printf '\n  Tren may ban: dat proxy HTTP va HTTPS = %s\n' "${NGHE:-$HOST:$CONG}"
   printf '  Khong can cai gi khac.\n\n'
 else
-  warn "chua goi duoc $HOST:$CONG - xem: ssh $TARGET 'journalctl -u amp-gateway -n 30'"
+  warn "dich vu chua len - xem: ssh -p $SSH_PORT $TARGET 'journalctl -u amp-gateway -n 30'"
 fi

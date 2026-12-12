@@ -79,9 +79,33 @@ ok "ma nguon o $APP_DIR ($(du -sh "$APP_DIR" | cut -f1))"
 
 # ------------------------------------------------------------- 3. moi truong
 step "Cai thu vien"
-sudo -u "$APP_USER" python3 -m venv "$APP_DIR/.venv" 2>/dev/null || true
-PIP="$APP_DIR/.venv/bin/pip"
-sudo -u "$APP_USER" "$PIP" install -q --upgrade pip
+VENV="$APP_DIR/.venv"
+if [[ ! -x "$VENV/bin/pip" ]]; then
+  rm -rf "$VENV"
+  if sudo -u "$APP_USER" python3 -m venv "$VENV" >/dev/null 2>&1 && [[ -x "$VENV/bin/pip" ]]; then
+    ok "tao venv bang python3 -m venv"
+  else
+    # Ubuntu tach ensurepip ra goi python3.x-venv. Tren may CAPE thuong KHONG
+    # cai duoc goi do: apt o day hay gay phu thuoc quanh qemu, ma chay
+    # 'apt --fix-broken install' co the go mat qemu - tuc la giet luon may ao
+    # sandbox. Vi vay KHONG tu dong dung apt o day. Duong vong an toan: tao
+    # venv rong roi nap pip tu get-pip.py.
+    warn "thieu ensurepip - nap pip bang get-pip.py, khong dong vao apt"
+    rm -rf "$VENV"
+    sudo -u "$APP_USER" python3 -m venv --without-pip "$VENV" \
+      || die "khong tao duoc venv (thieu ca module venv?)"
+    GETPIP=/tmp/get-pip-amp.py
+    curl -fsSL https://bootstrap.pypa.io/get-pip.py -o "$GETPIP" \
+      || die "khong tai duoc get-pip.py - may co ra Internet khong?"
+    chmod 644 "$GETPIP"
+    sudo -u "$APP_USER" "$VENV/bin/python" "$GETPIP" -q || die "khong nap duoc pip"
+    rm -f "$GETPIP"
+    ok "da nap pip ma khong cham vao apt"
+  fi
+fi
+PIP="$VENV/bin/pip"
+[[ -x "$PIP" ]] || die "venv o $VENV khong co pip"
+sudo -u "$APP_USER" "$PIP" install -q --upgrade pip >/dev/null
 sudo -u "$APP_USER" "$PIP" install -q -r "$APP_DIR/requirements.txt"
 ok "da cai requirements.txt"
 if [[ "$WITH_ML" == "1" ]]; then
