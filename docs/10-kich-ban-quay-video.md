@@ -11,7 +11,7 @@ Tổng thời lượng: **12–14 phút**. Rút gọn còn 6 phút thì bỏ c�
 
 ```bash
 cd ~/study/UIT/NT534/DoAn/NT534DoAn
-make test                  # phải thấy "414 passed" — đừng quay nếu đỏ
+make test                  # phải thấy "415 passed" — đừng quay nếu đỏ
 python3 scripts/demo_dashboard.py --once bang-trinh-bay.html
 ```
 

@@ -6,6 +6,11 @@ nói gì khi trình bày, và xử lý ra sao nếu hỏng.
 Toàn bộ demo chạy được **không cần máy CAPE** — phần sandbox đã có bản giả lập nói đúng
 REST API thật của CAPEv2. Máy CAPE chỉ cần cho Màn 4 (tuỳ chọn).
 
+> **Demo ngay trên máy CAPE:** hệ thống đã cài sẵn ở đó (`/opt/amp`), chạy như một
+> dịch vụ systemd và gọi CAPE qua `127.0.0.1:8000`. Xem
+> [12 — Cài lên máy CAPE](12-cai-len-may-cape.md). Trước khi quay, chạy
+> `make check-ready` để biết máy đã đủ điều kiện chưa.
+
 ---
 
 ## Chuẩn bị (làm trước buổi demo 15 phút)
@@ -18,7 +23,7 @@ make install-ml        # bản CÓ Machine Learning (đồ án môn học)
 make install           # bản KHÔNG ML (đồ án thực hành)
 
 # 2. Kiểm tra mọi thứ còn xanh
-make test              # phải thấy "414 passed"
+make test              # phải thấy "415 passed"
 make info              # in cấu hình đang dùng
 ```
 
@@ -42,6 +47,29 @@ Hoặc mở file tĩnh `bang-trinh-bay.html` bằng cách nhấp đúp — khôn
 
 > **Mẹo quay video:** phóng to chữ terminal (`Ctrl` + `+`) lên ít nhất 16pt. Chữ nhỏ
 > là lỗi thường gặp nhất khiến video không xem được.
+
+---
+
+## Màn 0 — Kiểm trước khi demo (2 phút, làm trước mặt thầy cũng được)
+
+Ba lệnh này trả lời được hầu hết câu hỏi hoài nghi, nên chạy ngay đầu buổi:
+
+```bash
+make usecases          # 9/9 use case, thu bằng chứng vào demo_evidence/
+make verify-usecases   # 7/7 KIỂM NGƯỢC - phá từng tính năng, use case phải HỎNG
+make repeat-usecases   # chạy lại nhiều lượt, xem có chập chờn không
+```
+
+**Vì sao `verify-usecases` đáng chạy nhất:** một use case báo "ĐẠT" chưa chắc
+chứng minh được điều nó nói. Lệnh này cố ý **tắt từng tính năng** rồi bắt use
+case tương ứng phải hỏng — bịt mắt MISP thì UC2c phải hỏng, bịt mắt VirusTotal
+thì UC2a/UC2b/UC11 phải hỏng. Nếu phá mà vẫn đạt thì phép kiểm đó vô giá trị.
+
+Chính lệnh này đã bắt được UC11 ban đầu **vẫn đạt** dù đã bịt mắt threat intel —
+xem [docs/13](13-bo-use-case.md).
+
+Chi tiết chín use case, kể cả **giới hạn của UC5 và UC6**:
+[13 — Bộ use case](13-bo-use-case.md).
 
 ---
 

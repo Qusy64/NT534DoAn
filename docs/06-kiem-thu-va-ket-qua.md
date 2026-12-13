@@ -6,8 +6,8 @@
 |---|---|---|---|
 | **Unit** | 348 | Logic từng module, file nén thật do `zip`/`7z` tạo ra, báo cáo Cuckoo thật của đồ án | `make test-unit` |
 | **Tích hợp** | 27 | Toàn bộ pipeline với sandbox/threat-intel giả lập trong tiến trình | `make test-unit` |
-| **Đầu-cuối (e2e)** | 39 | **Tiến trình `mitmdump` thật**, HTTP thật, server CAPEv2 giả lập **nói đúng REST API thật** | `make test-e2e` |
-| **Tổng** | **414** | | `make test` |
+| **Đầu-cuối (e2e)** | 40 | **Tiến trình `mitmdump` thật**, HTTP thật, server CAPEv2 giả lập **nói đúng REST API thật** | `make test-e2e` |
+| **Tổng** | **415** | | `make test` |
 
 Độ bao phủ: **87%** (yêu cầu tối thiểu 80%).
 
@@ -74,7 +74,9 @@ file. Mười một nhánh quan trọng chưa được chạm tới:
 | `test_e2e_hardening.py` | File quá lớn, zip lồng zip (2 và 4 lớp), 7z có mật khẩu, VirusTotal trúng IOC, phiên hết hạn, 6 lượt tải song song, 8 lượt đoán mật khẩu song song, dọn kho cách ly |
 | `test_e2e_sandbox_states.py` | CAPE chậm (pending → running → reported), CAPE chết hẳn, kiểm tra không busy-loop |
 
-Sau khi bổ sung: **39 test e2e**.
+Sau khi bổ sung: **39 test e2e**. Sau này thêm một test nữa cho header
+`X-AMP-Stage` (nhìn HTML không biết tầng nào đã chặn, mà đó đúng là thứ UC11
+cần phân biệt) → **40 test e2e**.
 
 ## 4. Lỗi do e2e phát hiện mà unit test bỏ sót
 
@@ -309,8 +311,8 @@ Xem phần "đọc con số một cách trung thực" trong [04](04-cai-tien-3-m
 ```bash
 make install-dev
 make dataset && make train-all
-make test            # 414 test (~65 giây)
-make test-e2e        # chỉ 39 test đầu-cuối
+make test            # 415 test (~70 giây)
+make test-e2e        # chỉ 40 test đầu-cuối
 make coverage        # báo cáo HTML trong htmlcov/
 make adversarial     # đo độ bền trước kỹ thuật né tránh
 make ablation        # bao nhiêu phần của điểm số là thiên lệch tập dữ liệu
