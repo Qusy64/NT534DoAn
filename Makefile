@@ -104,6 +104,15 @@ deploy:                    ## Day toan bo AMP sang may CAPE va cai o do
 deploy-ml:                 ## Nhu tren nhung kem tang Machine Learning
 	AMP_WITH_ML=1 bash scripts/push_to_cape.sh $(TARGET)
 
+demo-safe:                 ## Bat che do AN TOAN truoc khi quay (CAPE gia lap + kho file)
+	sudo bash scripts/demo_mode.sh an-toan
+
+demo-real:                 ## Quay ve CAPEv2 THAT (CANH BAO: co the lam reboot may lab)
+	sudo bash scripts/demo_mode.sh that
+
+demo-status:               ## Dang o che do sandbox nao
+	bash scripts/demo_mode.sh trang-thai
+
 check-ready:               ## Kiem may nay co du thu de TU QUAY VIDEO khong
 	bash scripts/check_demo_ready.sh
 

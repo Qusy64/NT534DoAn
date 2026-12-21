@@ -86,8 +86,13 @@ def wait_port(port: int, timeout: float = 40) -> None:
 
 
 # --------------------------------------------------------------------- servers
-def serve(handler) -> tuple[ThreadingHTTPServer, int]:
-    port = free_port()
+def serve(handler, port: int = 0) -> tuple[ThreadingHTTPServer, int]:
+    """Dung mot may chu HTTP phu. ``port=0`` thi tu chon cong con trong.
+
+    Cong co dinh chi dung khi can dia chi on dinh de ghi vao cau hinh (vi du
+    dich vu CAPE gia lap chay lau dai tren may lab).
+    """
+    port = port or free_port()
     srv = ThreadingHTTPServer(("127.0.0.1", port), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     wait_port(port)
@@ -119,7 +124,7 @@ def origin_server(files: dict[str, tuple[bytes, str]],
     return serve(H)
 
 
-def cape_stub(state: dict):
+def cape_stub(state: dict, port: int = 0):
     """CAPEv2 gia lap: tra bao cao doc hai neu file chua MARKER."""
     state.setdefault("tasks", {})
     fixture = json.loads((REPO/"tests"/"fixtures"/"cuckoo_report_trojan.json").read_text())
@@ -153,7 +158,7 @@ def cape_stub(state: dict):
                 self._j(bad if state["tasks"].get(tid) else good)
             else:
                 self.send_error(404)
-    return serve(H)
+    return serve(H, port)
 
 
 # ---------------------------------------------------------------------- assets
