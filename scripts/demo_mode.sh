@@ -88,8 +88,9 @@ PrivateTmp=yes
 WantedBy=multi-user.target
 UNIT
   systemctl daemon-reload
-  systemctl enable --now "$DICH_VU" >/dev/null 2>&1
-  sleep 2
+  systemctl enable "$DICH_VU" >/dev/null 2>&1
+  systemctl restart "$DICH_VU" >/dev/null 2>&1
+  sleep 3
   systemctl is-active --quiet "$DICH_VU" || die "dich vu gia lap khong len duoc"
   ok "dich vu $DICH_VU dang chay tren cong $STUB_PORT"
 }
@@ -98,7 +99,9 @@ cai_dich_vu_file() {
   cat > "/etc/systemd/system/$DICH_VU_FILE.service" <<UNIT
 [Unit]
 Description=Kho file demo AMP (mau tong hop, khong phai ma doc that)
-After=network-online.target
+# Phai doi tailscaled: khong co dia chi 100.x thi dich vu roi ve 0.0.0.0,
+# tuc la mo kho file ra moi giao dien thay vi chi tailnet.
+After=network-online.target tailscaled.service
 Wants=network-online.target
 
 [Service]
@@ -116,8 +119,11 @@ PrivateTmp=yes
 WantedBy=multi-user.target
 UNIT
   systemctl daemon-reload
-  systemctl enable --now "$DICH_VU_FILE" >/dev/null 2>&1
-  sleep 3
+  # "enable --now" KHONG khoi dong lai dich vu dang chay, nen sau khi cap nhat
+  # ma nguon thi tien trinh cu van song voi ma cu. Phai restart han.
+  systemctl enable "$DICH_VU_FILE" >/dev/null 2>&1
+  systemctl restart "$DICH_VU_FILE" >/dev/null 2>&1
+  sleep 4
   systemctl is-active --quiet "$DICH_VU_FILE" \
     && ok "kho file demo dang chay tren cong $FILE_PORT" \
     || warn "kho file demo khong len duoc - xem: journalctl -u $DICH_VU_FILE -n 20"

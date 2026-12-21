@@ -48,18 +48,32 @@ MO_TA = {
 }
 
 
-def dia_chi_tailscale() -> str:
-    """Dia chi 100.x cua may nay, de trinh duyet may khac goi duoc."""
-    try:
-        import subprocess
+def dia_chi_tailscale(cho_giay: int = 60) -> str:
+    """Dia chi 100.x cua may nay, de trinh duyet may khac goi duoc.
 
-        ra = subprocess.run(["ip", "-4", "-o", "addr", "show"], capture_output=True, text=True)
-        for dong in ra.stdout.splitlines():
-            phan = dong.split()
-            if len(phan) > 3 and phan[3].startswith("100."):
-                return phan[3].split("/")[0]
-    except Exception:
-        pass
+    Co CHO: khi may vua khoi dong, dich vu nay len truoc tailscaled nen chua
+    co dia chi 100.x nao. Khong cho thi no roi ve 0.0.0.0 - mo kho file ra
+    MOI giao dien thay vi chi tailnet, rong hon y dinh. Da gap that sau mot
+    lan may lab reboot.
+    """
+    import subprocess
+    import time
+
+    for lan in range(cho_giay):
+        try:
+            ra = subprocess.run(["ip", "-4", "-o", "addr", "show"],
+                                capture_output=True, text=True, timeout=5)
+            for dong in ra.stdout.splitlines():
+                phan = dong.split()
+                if len(phan) > 3 and phan[3].startswith("100."):
+                    if lan:
+                        print(f"  (cho {lan} giay moi co dia chi Tailscale)", flush=True)
+                    return phan[3].split("/")[0]
+        except Exception:
+            pass
+        time.sleep(1)
+    print("  CANH BAO: khong thay dia chi Tailscale sau "
+          f"{cho_giay} giay -> nghe tren MOI giao dien (0.0.0.0)", flush=True)
     return "0.0.0.0"
 
 
