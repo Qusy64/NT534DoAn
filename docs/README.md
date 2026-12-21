@@ -16,3 +16,4 @@
 | [11 — UC11: đổi mã băm](11-usecase-doi-ma-bam.md) | Đổi một byte thì tầng nào còn chặn được — và vì sao ML **không** chặn |
 | [12 — Cài lên máy CAPE](12-cai-len-may-cape.md) | Đưa toàn bộ hệ thống lên máy CAPE, máy cá nhân không chạy gì |
 | [13 — Bộ use case](13-bo-use-case.md) | Chín use case, cách **kiểm ngược**, đo độ ổn định, giới hạn của UC5/UC6 |
+| [14 — Quay bằng OBS](14-quay-bang-obs.md) | Tự quay bằng tay bằng OBS Studio: cấu hình, kịch bản từng cảnh, xử lý sự cố |
